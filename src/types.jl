@@ -95,7 +95,7 @@ const PositionLike = Union{Global, Position, Offset, Tuple{Global, Offset}}
     Call(Operator)
     Comp(Tuple{Vararg{Int}})
     Inds(Tuple{Vararg{Position}})
-    # the output positions of a lowered call, the child is the lowered scalar
+    # the output positions of a sampled expression, the child is the lowered scalar
     At(Tuple{Vararg{Position}})
     # a tensor in component form, the children are the stored entries
     struct Pack

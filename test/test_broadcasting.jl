@@ -26,10 +26,10 @@ using Chmy: BroadcastedFun, Kind
     end
     # broadcasting over scalars, or mixing component and coordinate-free forms, is evaluated while lowering
     o = ((:, 0), (:, 0))
-    @test (@inferred (a .+ b)[o...]) ==ₛ a[o...] + b[o...]
+    @test (@inferred (a .+ b)[o...]) ==ᵤ a[o...] + b[o...]
     mixed = ac .+ B
     @test !ispack(mixed)
-    @test (@inferred mixed[1, 2][o...]) ==ₛ A[1, 2][o...] + B[1, 2][o...]
+    @test (@inferred mixed[1, 2][o...]) ==ᵤ A[1, 2][o...] + B[1, 2][o...]
 
     Sc, Dc, Kc = components(S, 2), components(D, 2), components(K, 2)
     @test tensorkind(sin.(Sc) .+ Dc) == Kind.Sym()

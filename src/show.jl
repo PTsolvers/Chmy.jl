@@ -15,7 +15,7 @@ function Base.show(io::IO, v::DTerm)
         DExpr(Call(op), args) => printop(io, op, args)
         DExpr(Comp(comp), (arg,)) => print_indexed(io, arg, comp)
         DExpr(Inds(positions), (arg,)) => print_indexed(io, arg, positions)
-        # the samples of a lowered call carry their positions
+        # the samples inside a sampled expression carry their positions
         DExpr(At(_), (arg,)) => print(io, arg)
         DExpr(Pack(_, dims, _), _) => print_pack(io, v, dims, ())
         AddMul(_, _, _) => print(io, callform(v))
@@ -278,12 +278,11 @@ function Base.show(io::IO, nu::Nonuniforms)
     return print_list(io, '[', nu.position, ']')
 end
 
-# stencils are drawn in up to three dimensions
-Base.show(io::IO, ::MIME"text/plain", nu::Nonuniforms) = show(io, nu)
-
-function Base.show(io::IO, ::MIME"text/plain", nu::Union{Nonuniforms{1}, Nonuniforms{2}, Nonuniforms{3}})
+function Base.show(io::IO, ::MIME"text/plain", nu::Nonuniforms)
     x = nu.position
     N = length(x)
+    # stencils are drawn in up to three dimensions
+    N <= 3 || return show(io, nu)
     o = placed(x, x)
     # the stencil of each field, preceded by the stencil of all fields if there are several
     rows = [(string(var), [(var, p) for p in ps]) for (var, ps) in nu.samples]

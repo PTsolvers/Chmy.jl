@@ -70,14 +70,14 @@ sample_leaf(term, x) = isconstant(term) ? term : makeinds_unchecked(term, x)
 function sample_call(op, args, x)::DTerm
     term = lower_rule(op, args, x)::DTerm
     tensorrank(term) == 0 || rule_rank_error(op)
-    return makeat(term, x)
+    return term
 end
 
 """
     unwrap(term)
 
-Remove the `At` heads recording the positions of the lowered calls in `term`, see [`getindex`](@ref), and rebuild it
-in canonical form, so that the samples of different calls are combined.
+Remove the `At` heads recording the positions at which the expressions in `term` are sampled, see
+[`getindex`](@ref), and rebuild it in canonical form, so that the samples of different expressions are combined.
 """
 unwrap(term::DTerm) = Postwalk(unwrap_at)(term)
 

@@ -22,10 +22,13 @@ end
 makecomp(arg::DTerm, comp::Vararg{Int, N}) where {N} = makecomp(arg, comp)
 makecomp_unchecked(arg::DTerm, comp::NTuple{N, Int}) where {N} = DExpr(Comp(comp), (arg,))
 
-# the sample of the scalar `arg` at the positions, lowered in component form in as many dimensions as there are positions
+# the sample of the scalar `arg` at the positions, lowered in component form in as many dimensions as there are
+# positions: a constant, a sample of a leaf, or an expression that knows it is sampled at the positions
 function makeinds(arg::DTerm, positions::NTuple{N, PositionLike}) where {N}
     tensorrank(arg) == 0 || throw(ArgumentError("only scalars can be arguments to indexing expression"))
-    return sample(components(arg, N), map(asposition, positions))
+    x = map(asposition, positions)
+    term = sample(components(arg, N), x)
+    return isconstant(term) || isinds(term) ? term : makeat(term, x)
 end
 
 asposition(p::Position) = p
@@ -36,8 +39,8 @@ asposition(offset::Offset) = Coord(:, offset)
 
 makeinds_unchecked(arg::DTerm, positions::NTuple{N, Position}) where {N} = DExpr(Inds(positions), (arg,))
 
-# the lowered scalar `arg` of a call sampled at the output positions
-makeat(arg::DTerm, positions::NTuple{N, Position}) where {N} = DExpr(At(positions), (arg,))
+# the lowered scalar `arg` sampled at the output positions
+makeat(arg::DTerm, positions::Tuple{Vararg{Position}}) = DExpr(At(positions), (arg,))
 
 function makepack(rank::Integer, dims::Integer, kind::TensorKind, data::Tuple{Vararg{DTerm}})
     rank > 0 || throw(ArgumentError("tensors in component form must have a positive rank"))

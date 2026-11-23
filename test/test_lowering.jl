@@ -86,14 +86,14 @@ Chmy.checkranks(::Unexpanded, ::Tuple{Vararg{DTerm}}) = nothing
         @test Pointwise()(s[1](f))[o...] ==ᵤ Pointwise()(f[(:, 1 // 2), (:, 0)] - f[(:, -1 // 2), (:, 0)])
         @test Pointwise()(Pointwise()(f))[(:, 0)] ==ᵤ Pointwise()(Pointwise()(f[(:, 0)]))
         # rules can depend on the number of dimensions
-        @test (@inferred Scaled()(f)[o...]) ==ₛ f[o...] / 2
+        @test (@inferred Scaled()(f)[o...]) ==ᵤ f[o...] / 2
     end
 
     @testset "tensor expressions" begin
         @test (@inferred divg(u)[(:, 1 // 2), (:, 1 // 2)]) ==ᵤ
             (u[1][(:, 1), (:, 1 // 2)] - u[1][(:, 0), (:, 1 // 2)]) + (u[2][(:, 1 // 2), (:, 1)] - u[2][(:, 1 // 2), (:, 0)])
-        @test (@inferred (A ⋅ B)[1, 2][o...]) ==ₛ A[1, 1][o...] * B[1, 2][o...] + A[1, 2][o...] * B[2, 2][o...]
-        @test (@inferred (f .+ g)[o...]) ==ₛ f[o...] + g[o...]
+        @test (@inferred (A ⋅ B)[1, 2][o...]) ==ᵤ A[1, 1][o...] * B[1, 2][o...] + A[1, 2][o...] * B[2, 2][o...]
+        @test (@inferred (f .+ g)[o...]) ==ᵤ f[o...] + g[o...]
         # components exceeding the number of dimensions
         @test_throws BoundsError u[3][o...]
         @test_throws BoundsError divg(A)[3][o...]
@@ -103,10 +103,10 @@ Chmy.checkranks(::Unexpanded, ::Tuple{Vararg{DTerm}}) = nothing
         gravity = pack([0, -1])
         # a call with all tensor arguments in component form is evaluated right away
         @test ispack(f * gravity)
-        @test (f * gravity)[2][o...] ==ₛ -f[o...]
+        @test (f * gravity)[2][o...] ==ᵤ -f[o...]
         # mixed with coordinate-free tensors, the call is evaluated component by component
         @test (u + gravity)[2] ==ₛ u[2] - 1
-        @test ((u + gravity) ⋅ u)[o...] ==ₛ u[1][o...]^2 + u[2][o...] * (u[2][o...] - 1)
+        @test ((u + gravity) ⋅ u)[o...] ==ᵤ u[1][o...]^2 + u[2][o...] * (u[2][o...] - 1)
         @test_throws DimensionMismatch ((u + gravity) ⋅ u)[(:, 0), (:, 0), (:, 0)]
     end
 
@@ -137,26 +137,39 @@ Chmy.checkranks(::Unexpanded, ::Tuple{Vararg{DTerm}}) = nothing
 
     @testset "coordinates" begin
         # the coordinate of the origin of the frame, constant along the other axes, plus the offset
-        @test (@inferred (ξ¹ * f)[(:, 1 // 2)]) ==ₛ (ξ¹[(:, 0)] + 1 // 2) * f[(:, 1 // 2)]
-        @test (@inferred (ξ² * f)[(:, 1 // 2), (:, 0)]) ==ₛ ξ²[:, (:, 0)] * f[(:, 1 // 2), (:, 0)]
+        @test (@inferred (ξ¹ * f)[(:, 1 // 2)]) ==ᵤ (ξ¹[(:, 0)] + 1 // 2) * f[(:, 1 // 2)]
+        @test (@inferred (ξ² * f)[(:, 1 // 2), (:, 0)]) ==ᵤ ξ²[:, (:, 0)] * f[(:, 1 // 2), (:, 0)]
         # so differences of coordinates are exact
         @test (@inferred s[1](ξ¹)[(:, 0)]) ==ᵤ Literal(1)
         @test (@inferred s[2](ξ¹)[(:, 0), (:, 1 // 2)]) ==ᵤ Literal(0)
         # the lower wall is at the coordinate 0, and the upper wall at the sampled coordinate of its origin
-        @test (@inferred (ξ¹ * f)[(↓, 1 // 2)]) ==ₛ (1 // 2) * f[(↓, 1 // 2)]
+        @test (@inferred (ξ¹ * f)[(↓, 1 // 2)]) ==ᵤ (1 // 2) * f[(↓, 1 // 2)]
         @test (@inferred (ξ¹ * f)[↓, (:, 0)]) ==ₛ Literal(0)
-        @test (@inferred ξ¹[(↑, -1 // 2)]) ==ₛ ξ¹[(↑, 0)] - 1 // 2
+        @test (@inferred ξ¹[(↑, -1 // 2)]) ==ᵤ ξ¹[(↑, 0)] - 1 // 2
         @test (@inferred ξ¹[↑, (:, 0)]) ==ₛ ξ¹[(↑, 0), :]
         # coordinates vary along their axis
         @test_throws ArgumentError ξ¹[:, (:, 0)]
     end
 
     @testset "sampled positions" begin
-        # every lowered call records its output position, also inside the rules of other calls
+        # every sample records its output position, also the samples taken by the rules of other calls
         x = (Coord(:, 1 // 2),)
         Δ = divg(grad(f))
         @test (@inferred head(sin(f)[x...])) == Chmy.At(x)
         @test head(Δ[x...]) == Chmy.At(x)
+        @test head(only(children(sin(f)[x...]))) == Chmy.Call(Fun(sin))
+        @test head(only(children(Project(↓, 1)(sin(f))[x...]))) == Chmy.At((Trace(↓),))
+        # a rule returning a sample of a leaf keeps its position
+        @test (@inferred Shifted()(f)[x...]) ==ₛ f[(:, 3 // 2)]
+        # a sample is a constant, a sample of a leaf, or an expression sampled at the positions
+        y = (Coord(:, 0), Coord(:, 0))
+        @test indices(divg(grad(f))[o...]) == y
+        @test head((sin(f) + g)[o...]) == Chmy.At(y)
+        @test head((ξ¹ * f)[o...]) == Chmy.At(y)
+        @test isinds(f[o...])
+        @test (@inferred d[1](a)[(:, 0)]) ==ₛ Literal(0)
+        @test (@inferred (2a + 1)[o...]) ==ₛ 2a + 1
+        @test (@inferred sin(a)[o...]) ==ₛ sin(a)
         # unwrapping combines the samples of different calls
         @test (@inferred unwrap(Δ[x...])) ==ₛ f[(:, -1 // 2)] - 2 * f[(:, 1 // 2)] + f[(:, 3 // 2)]
         @test unwrap(a + f[o...]) ==ₛ a + f[o...]

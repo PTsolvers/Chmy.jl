@@ -242,16 +242,21 @@ end
 # specialize on tuple length to avoid boxing in isuniform recursive call (Julia 1.13)
 all_isuniform(args::NTuple{N, DTerm}) where {N} = all(isuniform, args)
 
-# uniform terms without calls are the same at every position, unlike uniform calls, whose lowering can depend on the
-# position, e.g. overrides of uniform terms
+# uniform terms and pointwise functions of them are the same at every position, unlike other uniform calls, whose
+# lowering can depend on the position, e.g. overrides of uniform terms
 function isconstant(term::DTerm)
     return @match term begin
         Literal(_) => true
         Tensor(_, _, _, uniform) => uniform
         DExpr(Comp(_), (arg,)) => isconstant(arg)
+        DExpr(Call(op), args) => isconstant(op, args)
+        AddMul(_, _, dict) => all(isconstant, Iterators.flatten((dict.keys, dict.vals)))
         _ => false
     end
 end
+
+isconstant(::Operator, args) = false
+isconstant(::Fun, args) = all(isconstant, args)
 
 """
     value(term)
@@ -392,11 +397,11 @@ end
 """
     indices(term)
 
-Return the position tuple of a sample.
+Return the position tuple of a sample, or the positions at which a lowered expression is sampled.
 """
 function indices(term::DTerm)
     return @match term begin
-        DExpr(Inds(positions), _) => positions
+        DExpr(Inds(positions), _) || DExpr(At(positions), _) => positions
         _ => throw(ArgumentError("only indexing expression can have indices"))
     end
 end
@@ -455,7 +460,8 @@ once: `term` is expanded in component form in as many dimensions as there are po
 its calls with their [`lower_rule`](@ref), into samples of fields, e.g. `divg(grad(u))[1//2, 1//2]` is a stencil of
 samples `u[-1//2, 1//2]`. Literals and uniform tensors are not sampled, and a coordinate is the
 coordinate of the origin of the frame plus the offset, e.g. `ξ¹[0, :] + 1//2`, or the offset itself in the frame
-of the lower wall. Every lowered call is wrapped with the head `At`, which records the positions it was sampled at, see
+of the lower wall. The sample is a constant, a sample of a leaf, or an expression wrapped with the head `At`, which
+records the positions it is sampled at, see [`indices`](@ref), as do the samples taken by the rules inside it, see
 [`unwrap`](@ref). Samples cannot be sampled again, also inside expressions. Traces along some axes only, read at the
 evaluation point along the others, are taken with [`Project`](@ref).
 """

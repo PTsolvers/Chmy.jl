@@ -42,6 +42,9 @@ end
     @test (@inferred lower_rule(Lifted(op, (3, 1)), (f,), x3)) ==ᵤ f[(:, 0), (:, 0), (:, 1)] - f[(:, -1), (:, 0), (:, 0)]
     # the arguments are sampled at the lifted positions, and cannot contain samples
     @test Lifted(op, (2, 1))(sin(f))[x2...] ==ᵤ sin(f[(:, 0), (:, 1)]) - sin(f[(:, -1), (:, 0)])
+    # the sampled expressions record the positions in all dimensions
+    @test lower_rule(Lifted(op, (2, 1)), (sin(f),), x2) ==ₛ sin(f)[(:, 0), (:, 1)] - sin(f)[(:, -1), (:, 0)]
+    @test lower_rule(Lifted(op, (3, 1)), (sin(f),), x3) ==ₛ sin(f)[(:, 0), (:, 0), (:, 1)] - sin(f)[(:, -1), (:, 0), (:, 0)]
     @test_throws ArgumentError Lifted(op, (2, 1))(g[(↓, 0), (:, 1)] * f)[x2...]
 
     @test_throws ArgumentError Lifted(op, ())
