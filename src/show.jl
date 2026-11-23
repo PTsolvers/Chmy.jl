@@ -12,6 +12,8 @@ function Base.show(io::IO, v::DTerm)
         Literal(val) => print(io, val)
         Coordinate(i) => print_coordinate(io, i)
         Tensor(rank, name, _, _) => print_tensor(io, rank, name)
+        # opaque terms are printed as the terms they wrap
+        Opaque(t) => print(io, t)
         DExpr(Call(op), args) => printop(io, op, args)
         DExpr(Comp(comp), (arg,)) => print_indexed(io, arg, comp)
         DExpr(Inds(positions), (arg,)) => print_indexed(io, arg, positions)
@@ -148,6 +150,7 @@ printprec(term::DTerm) = @match term begin
     DExpr(Call(op), args) => printprec(op, args)
     AddMul(_, _, _) => printprec(callform(term))
     DExpr(At(_), (arg,)) => printprec(arg)
+    Opaque(arg) => printprec(arg)
     Literal(val) => literalprec(val)
     _ => 0
 end

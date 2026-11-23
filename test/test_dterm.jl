@@ -102,6 +102,43 @@ Random.seed!(1234) # deterministic tests
         end
     end
 
+    @testset "Opaque" begin
+        @scalars f g
+        @vectors V
+        @tensors 2 @sym(S)
+        t = @inferred opaque(sin(f))
+
+        @test (@inferred isopaque(t)) == true
+        @test (@inferred isexpr(t)) == false
+        @test (@inferred iscall(t)) == false
+        @test (@inferred isuniform(t)) == false
+        @test (@inferred argument(t)) ==ₛ sin(f)
+        @test (@inferred tensorrank(t)) == 0
+        @test (@inferred tensorrank(opaque(V))) == 1
+        @test tensorkind(opaque(V)) == Kind.None()
+        @test tensorkind(opaque(S)) == Kind.Sym()
+        @test tensorkind(opaque(S + S)) == Kind.None()
+        @test opaque(S)[2, 1] ==ₛ opaque(S)[1, 2]
+        @test components(opaque(S), 2) ==ₛ pack(I -> opaque(S)[I...], Kind.Sym(), 2, 2)
+
+        @test opaque(sin(f)) ==ₛ t
+        @test hash(opaque(sin(f))) == hash(t)
+        @test t !=ₛ sin(f)
+        @test opaque(f) <ₛ opaque(g)
+
+        # opaque terms are leaves, which are not walked into
+        swap = Postwalk(x -> x ==ₛ f ? g : nothing)
+        @test swap(t) ==ₛ t
+        @test swap(cos(t) + f) ==ₛ cos(t) + g
+        # and are sampled as they are, not lowered
+        @test t[(:, 0)] ==ₛ Chmy.makeinds_unchecked(t, (Coord(:, 0),))
+        @test (@inferred opaque(V)[1]) ==ₛ DExpr(Comp((1,)), (opaque(V),))
+        @test components(opaque(V), 2) ==ₛ pack(I -> opaque(V)[I...], Kind.None(), 1, 2)
+
+        # opaque terms are printed as the terms they wrap
+        @test string(opaque(f + g) * f) == string((f + g) * f)
+    end
+
     @testset "ZeroTensor" begin
         t = @inferred 𝒪(2)
         @test operation(t) == ZeroTensor(2)

@@ -12,7 +12,7 @@ function components(t::DTerm, dims::Integer)::DTerm
     expand(x) = components(x, dims)
     return @match t begin
         DExpr(Pack(_, d, _), _) => d == dims ? walkargs(expand, t) : pack_dims_error(d, dims)
-        Tensor(rank, _, kind, _) => pack(I -> component(t, I), kind, rank, dims)
+        Tensor(_, _, _, _) || Opaque(_) => pack(I -> component(t, I), tensorkind(t), tensorrank(t), dims)
         # rules build their results from the expanded arguments, and scalar calls without a rule are kept with them
         DExpr(Call(op), args) => begin
             expanded = map(expand, args)

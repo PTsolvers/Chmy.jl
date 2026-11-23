@@ -109,7 +109,7 @@ const Head = HeadImpl.Type
 
 # DTerm definition
 @data DTermImpl begin
-    export Literal, Coordinate, Tensor, DExpr, AddMul
+    export Literal, Coordinate, Tensor, Opaque, DExpr, AddMul
 
     Literal(Number)
     Coordinate(Int)
@@ -119,6 +119,8 @@ const Head = HeadImpl.Type
         kind::TensorKind
         uniform::Bool
     end
+    # a term that behaves as a leaf, see `opaque`
+    Opaque(DTermImpl)
     struct DExpr
         head::Head
         args::Tuple{Vararg{DTermImpl}}

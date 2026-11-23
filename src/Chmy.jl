@@ -25,7 +25,8 @@ export AnyNormal, AnyTangent, 𝐧, 𝐭
 include("types.jl")
 
 export isexpr, iscall
-export isliteral, iscoordinate, istensor, iscomp, isinds, ispack, isuniform
+export opaque
+export isliteral, iscoordinate, istensor, isopaque, iscomp, isinds, ispack, isuniform
 export head, children, operation, arguments
 export value, argument, arity, isunary, isbinary
 export components, entries, indices

@@ -14,6 +14,7 @@ function (==ₛ)(a::DTerm, b::DTerm)
             ak == bk &&
             au == bu
         (Coordinate(i), Coordinate(j)) => i == j
+        (Opaque(x), Opaque(y)) => x ==ₛ y
         (DExpr(ah, ac), DExpr(bh, bc)) => ah == bh && isequal_args(ac, bc)
         (AddMul(af, ac, ad), AddMul(bf, bc, bd)) =>
             af === bf &&
@@ -61,6 +62,7 @@ function (<ₛ)(x::DTerm, y::DTerm)
     return @match (x, y) begin
         (Coordinate(i), Coordinate(j)) => i < j
         (Literal(a), Literal(b)) => isless(a, b)::Bool
+        (Opaque(a), Opaque(b)) => a <ₛ b
         (Tensor(_, nx, _, _), Tensor(_, ny, _, _)) => begin
             nx == ny || return isless(nx, ny)
             x ==ₛ y || throw(ArgumentError("tensors with the same name must have the same rank, kind, and uniformity"))
@@ -132,6 +134,20 @@ iscoordinate(term::DTerm) = isa_variant(term, Coordinate)
 Return `true` if `term` is a named tensor.
 """
 istensor(term::DTerm) = isa_variant(term, Tensor)
+
+"""
+    opaque(term)
+
+Wrap `term` in a leaf of the same rank, which is not expanded or lowered, but sampled as it is, see [`argument`](@ref).
+"""
+opaque(term::DTerm) = Opaque(term)
+
+"""
+    isopaque(term)
+
+Return `true` if `term` is an opaque term, see [`opaque`](@ref).
+"""
+isopaque(term::DTerm) = isa_variant(term, Opaque)
 
 """
     isexpr(term)
@@ -352,13 +368,14 @@ isbinary(term::DTerm) = iscall(term) && arity(term) == 2
 """
     argument(term)
 
-Return the term of a component or a sample.
+Return the term of a component, a sample, or an opaque term.
 """
 function argument(term::DTerm)
     return @match term begin
         DExpr(Comp(_), (arg,)) => arg
         DExpr(Inds(_), (arg,)) => arg
-        _ => throw(ArgumentError("only indexing expressions can have a single argument"))
+        Opaque(arg) => arg
+        _ => throw(ArgumentError("only indexing expressions and opaque terms can have a single argument"))
     end
 end
 
@@ -414,6 +431,7 @@ Return the tensor rank of `term`. Scalars have rank zero.
 function tensorrank(term::DTerm)::Int
     return @match term begin
         Tensor(rank, _, _, _) => rank
+        Opaque(t) => tensorrank(t)
         DExpr(_, _, rank, _) => rank
         AddMul(_, _, _, rank, _) => rank
         _ => 0
@@ -435,13 +453,23 @@ end
 """
     tensorkind(term)
 
-Return the symmetry kind of a named tensor or a packed tensor.
+Return the symmetry kind of a named tensor or a packed tensor. Opaque terms have the kind of the tensor they wrap, and
+no symmetry if they wrap an expression.
 """
 function tensorkind(term::DTerm)
     return @match term begin
         Tensor(_, _, kind, _) => kind
         DExpr(Pack(_, _, kind), _) => kind
-        _ => throw(ArgumentError("only named tensors and packed tensors have a kind"))
+        Opaque(t) => wrapped_kind(t)
+        _ => throw(ArgumentError("only named, packed, and opaque tensors have a kind"))
+    end
+end
+
+# the kind of a term wrapped by an opaque term, expressions have no symmetry
+function wrapped_kind(term::DTerm)
+    return @match term begin
+        Tensor(_, _, _, _) || DExpr(Pack(_, _, _), _) || Opaque(_) => tensorkind(term)
+        _ => Kind.None()
     end
 end
 
@@ -479,7 +507,9 @@ function component(term::DTerm, I::NTuple{N, Int}) where {N}
     tensorrank(term) == N || throw(ArgumentError("number of subscripts not matching tensor rank"))
     N == 0 && return term
     return @match term begin
-        Tensor(_, _, kind, _) => begin
+        # opaque tensors have the structure of the tensors they wrap
+        Tensor(_, _, _, _) || Opaque(_) => begin
+            kind = tensorkind(term)
             if kind == Kind.Sym()
                 makecomp(term, sort(I))
             elseif kind == Kind.Alt()
@@ -532,6 +562,7 @@ function Base.hash(term::DTerm, h::UInt)::UInt
             return hash(x, h)::UInt
         end
         Coordinate(i) => hash(i, hash(:Coordinate, h))
+        Opaque(t) => hash(t, hash(:Opaque, h))
         Tensor(rank, name, kind, uniform) => hash(uniform, hash(kind, hash(name, hash(rank, hash(:Tensor, h)))))
         DExpr(_, _, _, cached) => iszero(h) ? cached : hash(cached, h)
         AddMul(_, _, _, _, cached) => iszero(h) ? cached : hash(cached, h)
@@ -545,9 +576,10 @@ function termrank(term)
     return @match term begin
         Coordinate(_) => 0
         Tensor(_, _, _, _) => 1
-        Literal(_) => 2
-        DExpr(_, _) => 3
-        AddMul(_, _, _) => 4
+        Opaque(_) => 2
+        Literal(_) => 3
+        DExpr(_, _) => 4
+        AddMul(_, _, _) => 5
     end
 end
 

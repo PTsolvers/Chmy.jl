@@ -24,25 +24,18 @@ Base.getindex(op::Operator, axes::Vararg{Integer, N}) where {N} = Lifted(op, axe
 tensorrank(lf::Lifted, args) = tensorrank(lf.op, args)
 checkranks(lf::Lifted, args::NTuple{N, DTerm}) where {N} = checkranks(lf.op, args)
 
-# a nullary operator standing for its argument in the rule of a lifted operator, sampled as a leaf at the positions of
-# the rule, see `unlift`
-struct Placeholder <: Operator
-    arg::DTerm
-end
-
-lower_rule(p::Placeholder, ::Tuple{}, positions::Tuple) = makeinds_unchecked(makecall_unchecked(p, ()), positions)
-
 function lower_rule(lf::Lifted, args::Tuple, inds::NTuple{N, Position}) where {N}
     maximum(lf.axes) <= N || throw(ArgumentError("the lifted axes exceed the number of dimensions"))
     # tensor components are not mapped to the lifted axes yet, so only scalars can be lifted
     checkscalar(lf, args)
-    term = lower_rule(lf.op, map(t -> Placeholder(t)(), args), map(a -> inds[a], lf.axes))::DTerm
+    # the arguments are opaque, so that the rule samples them as leaves at the positions along the lifted axes
+    term = lower_rule(lf.op, map(opaque, args), map(a -> inds[a], lf.axes))::DTerm
     return Postwalk(Unlift(inds, lf.axes))(term)
 end
 
 # the term lowered by the rule of a lifted operator at the positions along the lifted `axes`, with the positions
-# inserted at `inds`: the expressions are sampled at the inserted positions, and the placeholders are replaced with
-# the samples of their arguments there
+# inserted at `inds`: the expressions are sampled at the inserted positions, and the sampled opaque arguments are
+# replaced by their arguments sampled there; the rules are assumed not to sample opaque terms of their own
 struct Unlift{N, K} <: AbstractRule
     inds::NTuple{N, Position}
     axes::NTuple{K, Int}
@@ -51,12 +44,10 @@ end
 function (u::Unlift)(term::DTerm)
     return @match term begin
         DExpr(At(y), (arg,)) => makeat(arg, insert_positions(u.inds, u.axes, y))
-        DExpr(Inds(y), (DExpr(Call(p), ()),)) => sample_placeholder(p, insert_positions(u.inds, u.axes, y))
+        DExpr(Inds(y), (Opaque(arg),)) => arg[insert_positions(u.inds, u.axes, y)...]
         _ => nothing
     end
 end
-
-sample_placeholder(p::Placeholder, x) = p.arg[x...]
 
 # the samples of the rule have one position per lifted axis
 function insert_positions(inds::NTuple{N, Position}, axes::NTuple{K, Int}, positions::NTuple{K, Position}) where {N, K}
