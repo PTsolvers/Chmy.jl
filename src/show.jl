@@ -1,6 +1,7 @@
 function Base.show(io::IO, ::MIME"text/plain", v::DTerm)
     return @match v begin
         DExpr(Pack(rank, dims, kind), _) => print_pack_table(io, v, rank, dims, kind)
+        DExpr(At(positions), _) => print_sampled(io, positions, v)
         DExpr(_, _) || AddMul(_, _, _) => print(io, "Expression:\n ", v)
         _ => print(io, v)
     end
@@ -14,9 +15,17 @@ function Base.show(io::IO, v::DTerm)
         DExpr(Call(op), args) => printop(io, op, args)
         DExpr(Comp(comp), (arg,)) => print_indexed(io, arg, comp)
         DExpr(Inds(positions), (arg,)) => print_indexed(io, arg, positions)
+        # the samples of a lowered call carry their positions
+        DExpr(At(_), (arg,)) => print(io, arg)
         DExpr(Pack(_, dims, _), _) => print_pack(io, v, dims, ())
         AddMul(_, _, _) => print(io, callform(v))
     end
+end
+
+function print_sampled(io, positions, v)
+    print(io, "Expression sampled at ")
+    print_list(io, '(', positions, ')')
+    return print(io, ":\n ", unwrap(v))
 end
 
 # nested lists of all components, the outer list runs over the first index
@@ -138,6 +147,7 @@ const UNARY_PREC = Base.operator_precedence(:^)
 printprec(term::DTerm) = @match term begin
     DExpr(Call(op), args) => printprec(op, args)
     AddMul(_, _, _) => printprec(callform(term))
+    DExpr(At(_), (arg,)) => printprec(arg)
     Literal(val) => literalprec(val)
     _ => 0
 end

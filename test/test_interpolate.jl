@@ -50,14 +50,14 @@ using Chmy
             (8 // 3) * g[(↓, 0)] - 2 * u[(↓, 1 // 2)] + (1 // 3) * u[(↓, 3 // 2)]
         # symbolic coefficients of a Robin condition, sampled on the wall
         r0, r1 = a[(↓, 0)] / 2 - b[(↓, 0)], a[(↓, 0)] / 2 + b[(↓, 0)]
-        @test e(u, g, a, b)[x] ==ₛ g[(↓, 0)] / r0 - r1 / r0 * u[(↓, 1 // 2)]
-        @test e(u, g, α, 1)[x] ==ₛ g[(↓, 0)] / (α / 2 - 1) - (α / 2 + 1) / (α / 2 - 1) * u[(↓, 1 // 2)]
+        @test e(u, g, a, b)[x] ==ᵤ g[(↓, 0)] / r0 - r1 / r0 * u[(↓, 1 // 2)]
+        @test e(u, g, α, 1)[x] ==ᵤ g[(↓, 0)] / (α / 2 - 1) - (α / 2 + 1) / (α / 2 - 1) * u[(↓, 1 // 2)]
     end
 
     @testset "lifting" begin
         x = (Coord(:, 0), Coord(↓, -1 // 2))
-        @test Interpolate((-1 // 2, 1 // 2))[2](f)[x...] ==ₛ (1 // 2) * (f[(:, 0), (↓, 0)] + f[(:, 0), (↓, -1)])
-        @test Extrapolate(1 // 2, (1,))[2](u, g, 1)[x...] ==ₛ 2 * g[(:, 0), (↓, 0)] - u[(:, 0), (↓, 1 // 2)]
+        @test Interpolate((-1 // 2, 1 // 2))[2](f)[x...] ==ᵤ (1 // 2) * (f[(:, 0), (↓, 0)] + f[(:, 0), (↓, -1)])
+        @test Extrapolate(1 // 2, (1,))[2](u, g, 1)[x...] ==ᵤ 2 * g[(:, 0), (↓, 0)] - u[(:, 0), (↓, 1 // 2)]
     end
 
     @testset "interpolation from a location" begin

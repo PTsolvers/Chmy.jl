@@ -46,57 +46,57 @@ end
 
     @testset "not overridden" begin
         # in the interior, or outside the region
-        @test (@inferred override(u, LeftWall => Add(p))[(:, 0), (:, 0)]) ==ₛ u[(:, 0), (:, 0)]
-        @test override(u, (LeftWall, Boundary) => Add(p))[(↓, 1), (:, 0)] ==ₛ u[(↓, 1), (:, 0)]
+        @test (@inferred override(u, LeftWall => Add(p))[(:, 0), (:, 0)]) ==ᵤ u[(:, 0), (:, 0)]
+        @test override(u, (LeftWall, Boundary) => Add(p))[(↓, 1), (:, 0)] ==ᵤ u[(↓, 1), (:, 0)]
         # and at traces, which have no distance from the wall
-        @test override(u, (LeftWall, Boundary) => Add(p))[↓, (:, 0)] ==ₛ u[↓, (:, 0)]
+        @test override(u, (LeftWall, Boundary) => Add(p))[↓, (:, 0)] ==ᵤ u[↓, (:, 0)]
     end
 
     @testset "one wall" begin
         # only the bottom wall is next to the sample, so the left predicate never applies
         x = ((:, 0), (↓, 0))
-        @test override(u, (LeftWall, Boundary) => Add(p), (BottomWall, Boundary) => Add(q))[x...] ==ₛ u[x...] + q
+        @test override(u, (LeftWall, Boundary) => Add(p), (BottomWall, Boundary) => Add(q))[x...] ==ᵤ u[x...] + q
         # a sample on the wall is overridden in an expression of samples anywhere
         w = ((↓, 0), (:, 0))
-        @test v[(:, 1), (:, 1)] * override(u, (LeftWall, Boundary) => Add(p))[w...] ==ₛ v[(:, 1), (:, 1)] * (u[w...] + p)
+        @test v[(:, 1), (:, 1)] * override(u, (LeftWall, Boundary) => Add(p))[w...] ==ᵤ v[(:, 1), (:, 1)] * (u[w...] + p)
     end
 
     @testset "replacement" begin
         # a term that is not a rule call replaces the overridden term
-        @test override(u, Boundary => v)[(:, 0), (↓, 0)] ==ₛ v[(:, 0), (↓, 0)]
-        @test override(u, (LeftWall, Boundary) => p + q)[(↓, 0), (:, 0)] ==ₛ p + q
-        @test override(u, Boundary => 0)[(↓, 0), (:, 0)] ==ₛ Literal(0)
+        @test override(u, Boundary => v)[(:, 0), (↓, 0)] ==ᵤ v[(:, 0), (↓, 0)]
+        @test override(u, (LeftWall, Boundary) => p + q)[(↓, 0), (:, 0)] ==ᵤ p + q
+        @test override(u, Boundary => 0)[(↓, 0), (:, 0)] ==ᵤ Literal(0)
         # also a number
-        @test override(1, Boundary => Scale(1 // 2))[(↓, 0), (:, 0)] ==ₛ Literal(1 // 2)
+        @test override(1, Boundary => Scale(1 // 2))[(↓, 0), (:, 0)] ==ᵤ Literal(1 // 2)
     end
 
     @testset "composition at a corner" begin
         c = ((↓, 0), (↓, 0))
         r = u[c...]
         # the rules compose in the order of the predicates, the first one is the outermost
-        @test override(u, (LeftWall, Boundary) => Add(p), (BottomWall, Boundary) => Scale(2))[c...] ==ₛ 2r + p
-        @test override(u, (BottomWall, Boundary) => Scale(2), (LeftWall, Boundary) => Add(p))[c...] ==ₛ 2 * (r + p)
-        @test override(u, (AnyCorner, Boundary) => Scale(1 // 2), Boundary => Add(p))[c...] ==ₛ (1 // 2) * (r + p + p)
-        @test override(u, Boundary => Add(p), (AnyCorner, Boundary) => Add(pc))[c...] ==ₛ r + p + p + pc
+        @test override(u, (LeftWall, Boundary) => Add(p), (BottomWall, Boundary) => Scale(2))[c...] ==ᵤ 2r + p
+        @test override(u, (BottomWall, Boundary) => Scale(2), (LeftWall, Boundary) => Add(p))[c...] ==ᵤ 2 * (r + p)
+        @test override(u, (AnyCorner, Boundary) => Scale(1 // 2), Boundary => Add(p))[c...] ==ᵤ (1 // 2) * (r + p + p)
+        @test override(u, Boundary => Add(p), (AnyCorner, Boundary) => Add(pc))[c...] ==ᵤ r + p + p + pc
         # every wall of a 3D corner on mixed sides contributes once
         c3 = ((↑, 0), (↓, 0), (↑, 0))
-        @test override(u, Boundary => Add(p))[c3...] ==ₛ u[c3...] + 3p
+        @test override(u, Boundary => Add(p))[c3...] ==ᵤ u[c3...] + 3p
     end
 
     @testset "positions through stencils" begin
         D = StaggeredCentralDifference()
         # cell centre next to the lower wall: the sample at 0 lies on the wall
         lo = D[2](override(u, (BottomWall, Boundary) => Add(q)))[(:, 1 // 2), (↓, 1 // 2)]
-        @test lo ==ₛ u[(:, 1 // 2), (↓, 1)] - (u[(:, 1 // 2), (↓, 0)] + q)
+        @test lo ==ᵤ u[(:, 1 // 2), (↓, 1)] - (u[(:, 1 // 2), (↓, 0)] + q)
         # next to the upper wall: the sample at 0 lies on the wall
         hi = D[2](override(u, (TopWall, Boundary) => Add(q)))[(:, 1 // 2), (↑, -1 // 2)]
-        @test hi ==ₛ (u[(:, 1 // 2), (↑, 0)] + q) - u[(:, 1 // 2), (↑, -1)]
+        @test hi ==ᵤ (u[(:, 1 // 2), (↑, 0)] + q) - u[(:, 1 // 2), (↑, -1)]
     end
 
     @testset "data of rules" begin
         # the data are arguments of the override call, so rewriters reach them
         c = ((↓, 0), (↓, 0))
-        @test subs(override(u, Boundary => Add(p)), p => q)[c...] ==ₛ u[c...] + q + q
+        @test subs(override(u, Boundary => Add(p)), p => q)[c...] ==ᵤ u[c...] + q + q
     end
 
     @testset "samples" begin
@@ -115,28 +115,28 @@ end
     @uniform @scalars g gL gB uL ĝ α β
 
     # a ghost segment: the wall is half a cell away, the mirror sample half a cell inside
-    @test override(u, LeftWall => WallValue(g))[(↓, -1 // 2)] ==ₛ 2g - u[(↓, 1 // 2)]
-    @test override(u, RightWall => WallValue(g))[(↑, 1 // 2)] ==ₛ 2g - u[(↑, -1 // 2)]
+    @test override(u, LeftWall => WallValue(g))[(↓, -1 // 2)] ==ᵤ 2g - u[(↓, 1 // 2)]
+    @test override(u, RightWall => WallValue(g))[(↑, 1 // 2)] ==ᵤ 2g - u[(↑, -1 // 2)]
     # a ghost point, and the wall point
-    @test override(u, LeftWall => WallValue(g))[(↓, -1)] ==ₛ 2g - u[(↓, 1)]
-    @test override(u, LeftWall => WallValue(g))[(↓, 0)] ==ₛ g
+    @test override(u, LeftWall => WallValue(g))[(↓, -1)] ==ᵤ 2g - u[(↓, 1)]
+    @test override(u, LeftWall => WallValue(g))[(↓, 0)] ==ᵤ g
     # deeper ghosts extrapolate from their mirror image
-    @test override(u, LeftWall => WallValue(g))[(↓, -3 // 2)] ==ₛ 2g - u[(↓, 3 // 2)]
+    @test override(u, LeftWall => WallValue(g))[(↓, -3 // 2)] ==ᵤ 2g - u[(↓, 3 // 2)]
     # and from more points inside the domain
-    @test override(u, LeftWall => WallValue(g; npoints = 2))[(↓, -1 // 2)] ==ₛ
+    @test override(u, LeftWall => WallValue(g; npoints = 2))[(↓, -1 // 2)] ==ᵤ
         (8 // 3) * g - 2u[(↓, 1 // 2)] + (1 // 3) * u[(↓, 3 // 2)]
     # the boundary value is read at the wall, at both walls
-    @test override(u, LeftWall => WallValue(cos(ξ¹)))[(↓, -1 // 2)] ==ₛ 2 - u[(↓, 1 // 2)]
-    @test override(u, RightWall => WallValue(cos(ξ¹)))[(↑, 1 // 2)] ==ₛ 2cos(ξ¹[(↑, 0)]) - u[(↑, -1 // 2)]
+    @test override(u, LeftWall => WallValue(cos(ξ¹)))[(↓, -1 // 2)] ==ᵤ 2 - u[(↓, 1 // 2)]
+    @test override(u, RightWall => WallValue(cos(ξ¹)))[(↑, 1 // 2)] ==ᵤ 2cos(ξ¹[(↑, 0)]) - u[(↑, -1 // 2)]
     # an outward derivative gives the same expression at both walls, and is one-sided on the wall
-    @test override(u, WallDerivative(g))[(↓, -1 // 2)] ==ₛ u[(↓, 1 // 2)] + g
-    @test override(u, WallDerivative(g))[(↑, 1 // 2)] ==ₛ u[(↑, -1 // 2)] + g
-    @test override(u, WallDerivative(g))[(↓, -1)] ==ₛ u[(↓, 1)] + 2g
-    @test override(u, WallDerivative(g))[(↓, 0)] ==ₛ u[(↓, 1)] + g
+    @test override(u, WallDerivative(g))[(↓, -1 // 2)] ==ᵤ u[(↓, 1 // 2)] + g
+    @test override(u, WallDerivative(g))[(↑, 1 // 2)] ==ᵤ u[(↑, -1 // 2)] + g
+    @test override(u, WallDerivative(g))[(↓, -1)] ==ᵤ u[(↓, 1)] + 2g
+    @test override(u, WallDerivative(g))[(↓, 0)] ==ᵤ u[(↓, 1)] + g
     # a Robin condition `αu + β∂ₙu = g`, the same at both walls
     robin(v) = g / (α / 2 + β) - (α / 2 - β) / (α / 2 + β) * v
-    @test override(u, WallData(g, α, β))[(↓, -1 // 2)] ==ₛ robin(u[(↓, 1 // 2)])
-    @test override(u, WallData(g, α, β))[(↑, 1 // 2)] ==ₛ robin(u[(↑, -1 // 2)])
+    @test override(u, WallData(g, α, β))[(↓, -1 // 2)] ==ᵤ robin(u[(↓, 1 // 2)])
+    @test override(u, WallData(g, α, β))[(↑, 1 // 2)] ==ᵤ robin(u[(↑, -1 // 2)])
     # one point determines a constraint up to the first derivative
     @test_throws ArgumentError override(u, WallData(g, 0, 0, 1))
     @test_throws ArgumentError WallData(g, 1; npoints = 0)
@@ -147,24 +147,24 @@ end
     @test_throws ArgumentError override(u, (AnyCorner, Ghost) => WallValue(g))[(↓, -1 // 2), (↓, -1 // 2)]
     # a diagonal ghost: the left rule moves the sample inside, where the bottom rule applies
     ũ = override(u, LeftWall => WallValue(gL), BottomWall => WallValue(gB))
-    @test ũ[(↓, -1 // 2), (↓, -1 // 2)] ==ₛ 2gL - (2gB - u[(↓, 1 // 2), (↓, 1 // 2)])
+    @test ũ[(↓, -1 // 2), (↓, -1 // 2)] ==ᵤ 2gL - (2gB - u[(↓, 1 // 2), (↓, 1 // 2)])
 
     # the laplacian next to the wall with a zero outward derivative, at both walls
     D = StaggeredCentralDifference()
     Δ(x) = Divergence(D)(Gradient(D)(x))
     ũ = override(u, WallDerivative(0))
-    @test Δ(ũ)[(↓, 1 // 2)] ==ₛ u[(↓, 3 // 2)] - u[(↓, 1 // 2)]
-    @test Δ(ũ)[(↑, -1 // 2)] ==ₛ u[(↑, -3 // 2)] - u[(↑, -1 // 2)]
+    @test Δ(ũ)[(↓, 1 // 2)] ==ᵤ u[(↓, 3 // 2)] - u[(↓, 1 // 2)]
+    @test Δ(ũ)[(↑, -1 // 2)] ==ᵤ u[(↑, -3 // 2)] - u[(↑, -1 // 2)]
     # or with a zero normal flux on the wall
     q̃ = override(Gradient(D)(u), (Boundary, 𝐧) => 0)
-    @test Divergence(D)(q̃)[(↓, 1 // 2)] ==ₛ u[(↓, 3 // 2)] - u[(↓, 1 // 2)]
+    @test Divergence(D)(q̃)[(↓, 1 // 2)] ==ᵤ u[(↓, 3 // 2)] - u[(↓, 1 // 2)]
 
     # the laplacian in the corner cell
     ũ = override(u, LeftWall => WallValue(uL), WallDerivative(ĝ))
     Δũ = D[1](D[1](ũ)) + D[2](D[2](ũ))
     c = ((↓, 1 // 2), (↓, 1 // 2))
     expected = u[(↓, 3 // 2), (↓, 1 // 2)] + u[(↓, 1 // 2), (↓, 3 // 2)] - 4 * u[c...] + 2uL + ĝ
-    @test Δũ[c...] ==ₛ expected
+    @test Δũ[c...] ==ᵤ expected
     @test (@inferred Δũ[c...]) isa DTerm
 end
 
@@ -178,28 +178,28 @@ end
     @testset "vectors" begin
         # the normal component is taken along the outward normal, so it changes sign at the lower wall
         V̄ = override(V, (Boundary, 𝐧) => WallValue(g))
-        @test V̄[2][x...] ==ₛ -g
-        @test V̄[2][y...] ==ₛ g
-        @test V̄[1][x...] ==ₛ V[1][x...]
+        @test V̄[2][x...] ==ᵤ -g
+        @test V̄[2][y...] ==ᵤ g
+        @test V̄[1][x...] ==ᵤ V[1][x...]
         # pointwise rules see the outward frame as well
-        @test override(V, (Boundary, 𝐧) => g)[2][x...] ==ₛ -g
+        @test override(V, (Boundary, 𝐧) => g)[2][x...] ==ᵤ -g
         # a later predicate applies to the components that the earlier one does not match
         V̄ = override(V, (BottomWall, Boundary, 𝐧) => WallValue(g), (BottomWall, Boundary, 𝐭) => Add(h))
-        @test V̄[1][x...] ==ₛ V[1][x...] + h
+        @test V̄[1][x...] ==ᵤ V[1][x...] + h
         # every component
         V̄ = override(V, (BottomWall, Boundary) => WallValue(g))
-        @test V̄[1][x...] ==ₛ g
-        @test V̄[2][x...] ==ₛ -g
+        @test V̄[1][x...] ==ᵤ g
+        @test V̄[2][x...] ==ᵤ -g
     end
 
     @testset "rank 2" begin
         # vector data are indexed by the free indices
         σ̄ = override(σ, (Ghost, (𝐧, :)) => WallValue(t))
-        @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ₛ 2 * t[1][(:, 1 // 2), (↑, 0)] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
-        @test σ̄[2, 1][(:, 1 // 2), (↓, -1 // 2)] ==ₛ -2 * t[1][(:, 1 // 2), (↓, 0)] - σ[2, 1][(:, 1 // 2), (↓, 1 // 2)]
+        @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ᵤ 2 * t[1][(:, 1 // 2), (↑, 0)] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
+        @test σ̄[2, 1][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2 * t[1][(:, 1 // 2), (↓, 0)] - σ[2, 1][(:, 1 // 2), (↓, 1 // 2)]
         # two indices along the normal keep the sign, while the vector data are global and change sign along the normal
-        @test σ̄[2, 2][(:, 1 // 2), (↓, -1 // 2)] ==ₛ -2 * t[2][(:, 1 // 2), (↓, 0)] - σ[2, 2][(:, 1 // 2), (↓, 1 // 2)]
-        @test σ̄[1, 2][(:, 1 // 2), (↓, -1 // 2)] ==ₛ σ[1, 2][(:, 1 // 2), (↓, -1 // 2)]
+        @test σ̄[2, 2][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2 * t[2][(:, 1 // 2), (↓, 0)] - σ[2, 2][(:, 1 // 2), (↓, 1 // 2)]
+        @test σ̄[1, 2][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ σ[1, 2][(:, 1 // 2), (↓, -1 // 2)]
     end
 
     @testset "stokes" begin
@@ -211,10 +211,10 @@ end
         τ = -P * ℐ(2) + 2η * sym(grad(V̄))
         # free slip on the bottom wall, free surface on the top wall
         τ̄ = override(τ, (BottomWall, Boundary, (𝐧, 𝐭)) => WallValue(0), (TopWall, (𝐧, :)) => WallValue(𝒪(1)))
-        @test τ̄[2, 1][x...] ==ₛ Literal(0)
-        @test τ̄[1, 1][x...] ==ₛ τ[1, 1][x...]
+        @test τ̄[2, 1][x...] ==ᵤ Literal(0)
+        @test τ̄[1, 1][x...] ==ᵤ τ[1, 1][x...]
         # the ghost value mirrors the value inside the domain
-        @test τ̄[2, 2][(:, 1 // 2), (↑, 1 // 2)] ==ₛ -τ[2, 2][(:, 1 // 2), (↑, -1 // 2)]
+        @test τ̄[2, 2][(:, 1 // 2), (↑, 1 // 2)] ==ᵤ -τ[2, 2][(:, 1 // 2), (↑, -1 // 2)]
     end
 
     @testset "wall vectors" begin
@@ -223,27 +223,27 @@ end
         @vectors v
         # the normal points outwards, so the normal component of a global vector is the same at both walls
         V̄ = override(V, (Boundary, 𝐧) => WallValue(W ⋅ 𝐧))
-        @test V̄[2][x...] ==ₛ W[2]
-        @test V̄[2][y...] ==ₛ W[2]
+        @test V̄[2][x...] ==ᵤ W[2]
+        @test V̄[2][y...] ==ᵤ W[2]
         # a global vector along the normal
         V̄ = override(V, Boundary => WallValue(g * 𝐧))
-        @test V̄[2][x...] ==ₛ -g
-        @test V̄[2][y...] ==ₛ g
-        @test V̄[1][x...] ==ₛ Literal(0)
+        @test V̄[2][x...] ==ᵤ -g
+        @test V̄[2][y...] ==ᵤ g
+        @test V̄[1][x...] ==ᵤ Literal(0)
         # partial slip, the tangential traction is proportional to the tangential velocity
         σ̄ = override(σ, (Ghost, (𝐧, 𝐭)) => WallValue(β * (v ⋅ 𝐭)))
-        @test σ̄[2, 1][(:, 1 // 2), (↓, -1 // 2)] ==ₛ -2β * v[1][(:, 1 // 2), (↓, 0)] - σ[2, 1][(:, 1 // 2), (↓, 1 // 2)]
-        @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ₛ 2β * v[1][(:, 1 // 2), (↑, 0)] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
-        @test σ̄[1, 2][(↓, -1 // 2), (:, 1 // 2)] ==ₛ -2β * v[2][(↓, 0), (:, 1 // 2)] - σ[1, 2][(↓, 1 // 2), (:, 1 // 2)]
+        @test σ̄[2, 1][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2β * v[1][(:, 1 // 2), (↓, 0)] - σ[2, 1][(:, 1 // 2), (↓, 1 // 2)]
+        @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ᵤ 2β * v[1][(:, 1 // 2), (↑, 0)] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
+        @test σ̄[1, 2][(↓, -1 // 2), (:, 1 // 2)] ==ᵤ -2β * v[2][(↓, 0), (:, 1 // 2)] - σ[1, 2][(↓, 1 // 2), (:, 1 // 2)]
         # the tangential part of a vector
         vᵗ = v - (v ⋅ 𝐧) * 𝐧
         V̄ = override(V, (Boundary, :) => vᵗ)
-        @test V̄[1][x...] ==ₛ v[1][x...]
-        @test V̄[2][x...] ==ₛ Literal(0)
+        @test V̄[1][x...] ==ᵤ v[1][x...]
+        @test V̄[2][x...] ==ᵤ Literal(0)
         # every tangential component has its own tangent, the bottom wall is normal to the last axis
         σ̄ = override(σ, (BottomWall, Ghost, (𝐧, 𝐭)) => WallValue(β * (v ⋅ 𝐭)))
         for c in (1, 2)
-            @test σ̄[3, c][(:, 1 // 2), (:, 1 // 2), (↓, -1 // 2)] ==ₛ
+            @test σ̄[3, c][(:, 1 // 2), (:, 1 // 2), (↓, -1 // 2)] ==ᵤ
                 -2β * v[c][(:, 1 // 2), (:, 1 // 2), (↓, 0)] - σ[3, c][(:, 1 // 2), (:, 1 // 2), (↓, 1 // 2)]
         end
         # the normal is only defined on walls, the tangent only with tangential indices, and both only in the rule data
@@ -271,28 +271,28 @@ end
     @uniform @scalars a
     D = StaggeredCentralDifference()
     # boundary data are sampled at the trace of the wall, and along the wall at the sample
-    @test override(u, LeftWall => WallValue(𝒷(g)))[(↓, -1 // 2), (:, 1 // 2)] ==ₛ 2g[↓, (:, 1 // 2)] - u[(↓, 1 // 2), (:, 1 // 2)]
-    @test override(u, RightWall => WallValue(𝒷(g)))[(↑, 1 // 2), (:, 0)] ==ₛ 2g[↑, (:, 0)] - u[(↑, -1 // 2), (:, 0)]
-    @test override(u, LeftWall => WallValue(𝒷(g)))[(↓, -1 // 2)] ==ₛ 2g[↓] - u[(↓, 1 // 2)]
+    @test override(u, LeftWall => WallValue(𝒷(g)))[(↓, -1 // 2), (:, 1 // 2)] ==ᵤ 2g[↓, (:, 1 // 2)] - u[(↓, 1 // 2), (:, 1 // 2)]
+    @test override(u, RightWall => WallValue(𝒷(g)))[(↑, 1 // 2), (:, 0)] ==ᵤ 2g[↑, (:, 0)] - u[(↑, -1 // 2), (:, 0)]
+    @test override(u, LeftWall => WallValue(𝒷(g)))[(↓, -1 // 2)] ==ᵤ 2g[↓] - u[(↓, 1 // 2)]
     # at a corner point, the data of a wall predicate are read from the wall, and of a corner predicate at the corner
     c = ((↓, 0), (↓, 0))
-    @test override(u, (LeftWall, Boundary) => 𝒷(g))[c...] ==ₛ g[↓, (↓, 0)]
-    @test override(u, (AnyCorner, Boundary) => 𝒷(g))[c...] ==ₛ g[↓, ↓]
+    @test override(u, (LeftWall, Boundary) => 𝒷(g))[c...] ==ᵤ g[↓, (↓, 0)]
+    @test override(u, (AnyCorner, Boundary) => 𝒷(g))[c...] ==ᵤ g[↓, ↓]
     # a single value for the whole wall
-    @test override(u, (LeftWall, Boundary) => 𝒷(g; span = true))[(↓, 0), (:, 1 // 2)] ==ₛ g[↓, :]
+    @test override(u, (LeftWall, Boundary) => 𝒷(g; span = true))[(↓, 0), (:, 1 // 2)] ==ᵤ g[↓, :]
     # boundary data in expressions, and stencils along the wall
     w = ((↓, 0), (:, 0))
-    @test override(u, (LeftWall, Boundary) => 𝒷(g) * v)[w...] ==ₛ g[↓, (:, 0)] * v[w...]
-    @test override(u, (LeftWall, Boundary) => D[2](𝒷(g)))[(↓, 0), (:, 1 // 2)] ==ₛ g[↓, (:, 1)] - g[↓, (:, 0)]
+    @test override(u, (LeftWall, Boundary) => 𝒷(g) * v)[w...] ==ᵤ g[↓, (:, 0)] * v[w...]
+    @test override(u, (LeftWall, Boundary) => D[2](𝒷(g)))[(↓, 0), (:, 1 // 2)] ==ᵤ g[↓, (:, 1)] - g[↓, (:, 0)]
     # expressions of boundary data are traces as a whole, constant along the normal
-    @test override(u, (LeftWall, Boundary) => 𝒷(2g))[w...] ==ₛ 2g[↓, (:, 0)]
-    @test override(u, (LeftWall, Boundary) => 𝒷(D[2](g)))[(↓, 0), (:, 1 // 2)] ==ₛ g[↓, (:, 1)] - g[↓, (:, 0)]
-    @test override(u, (LeftWall, Boundary) => 𝒷(D[1](g)))[(↓, 0), (:, 1 // 2)] ==ₛ Literal(0)
+    @test override(u, (LeftWall, Boundary) => 𝒷(2g))[w...] ==ᵤ 2g[↓, (:, 0)]
+    @test override(u, (LeftWall, Boundary) => 𝒷(D[2](g)))[(↓, 0), (:, 1 // 2)] ==ᵤ g[↓, (:, 1)] - g[↓, (:, 0)]
+    @test override(u, (LeftWall, Boundary) => 𝒷(D[1](g)))[(↓, 0), (:, 1 // 2)] ==ᵤ Literal(0)
     # tensor data, and uniform data
     V̄ = override(V, (LeftWall, Boundary) => 𝒷(W))
-    @test V̄[1][w...] ==ₛ W[1][↓, (:, 0)]
-    @test V̄[2][w...] ==ₛ W[2][↓, (:, 0)]
-    @test override(u, (LeftWall, Boundary) => 𝒷(a))[w...] ==ₛ a
+    @test V̄[1][w...] ==ᵤ W[1][↓, (:, 0)]
+    @test V̄[2][w...] ==ᵤ W[2][↓, (:, 0)]
+    @test override(u, (LeftWall, Boundary) => 𝒷(a))[w...] ==ᵤ a
     # boundary data are only defined in the data of rules
     @test_throws ArgumentError 𝒷(g)[(:, 0)]
 end

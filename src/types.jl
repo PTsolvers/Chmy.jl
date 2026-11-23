@@ -90,11 +90,13 @@ const PositionLike = Union{Global, Position, Offset, Tuple{Global, Offset}}
 
 # head of a Chmy expression
 @data HeadImpl begin
-    export Call, Comp, Inds, Pack
+    export Call, Comp, Inds, At, Pack
 
     Call(Operator)
     Comp(Tuple{Vararg{Int}})
     Inds(Tuple{Vararg{Position}})
+    # the output positions of a lowered call, the child is the lowered scalar
+    At(Tuple{Vararg{Position}})
     # a tensor in component form, the children are the stored entries
     struct Pack
         rank::Int

@@ -1,6 +1,6 @@
 using Test
 using Chmy
-using Chmy: DExpr, AddMul, Call, Comp, Inds, Pack, Kind, TensorKind, Tensor, ZeroTensor, IdTensor
+using Chmy: DExpr, AddMul, Call, Comp, Inds, At, Pack, Kind, TensorKind, Tensor, ZeroTensor, IdTensor
 using Moshi.Data: isa_variant
 
 using Random
@@ -245,13 +245,32 @@ Random.seed!(1234) # deterministic tests
             @test Literal(2)[(:, 1 // 2)] ==ₛ Literal(2)
             @tensors 1 @uniform(w)
             @test w[1][(:, 0), (:, 1)] ==ₛ w[1]
-            @test sin(b)[(:, 1 // 2)] ==ₛ sin(b)
+            @test sin(b)[(:, 1 // 2)] ==ᵤ sin(b)
 
             @test_throws ArgumentError operation(expr)
             @test_throws ArgumentError arguments(expr)
             @test_throws ArgumentError components(expr)
             @test_throws ArgumentError tensorkind(expr)
             @test_throws ArgumentError tensorname(expr)
+        end
+
+        @testset "At" begin
+            @scalars a b
+            x = (Coord(:, 0), Coord(↓, 1 // 2))
+            expr = @inferred DExpr(At(x), (a[x...] + b[x...],))
+
+            @test (@inferred isexpr(expr)) == true
+            @test (@inferred iscall(expr)) == false
+            @test (@inferred head(expr)) == At(x)
+            @test isequal(children(expr), (a[x...] + b[x...],))
+            @test (@inferred tensorrank(expr)) == 0
+            @test expr !=ₛ a[x...] + b[x...]
+            @test expr !=ₛ DExpr(At((Coord(:, 0), Coord(↓, -1 // 2))), (a[x...] + b[x...],))
+            # wrapped calls are ordered among the terms of a sum
+            @test expr + a ==ₛ a + expr
+            # the child is printed, parenthesized as the child itself
+            @test sprint(show, expr) == "a[0, (↓, 1//2)] + b[0, (↓, 1//2)]"
+            @test sprint(show, 2 * expr) == "2 * (a[0, (↓, 1//2)] + b[0, (↓, 1//2)])"
         end
 
         @testset "Pack" begin

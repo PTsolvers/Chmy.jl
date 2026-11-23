@@ -22,9 +22,9 @@ Chmy.lower_rule(::TraceStencil, f::DTerm, i::Position) = f[↓]
 
     @test (@inferred d[2]) == Lifted(d, 2)
     @test Lifted(d, 2) == Lifted(d, (2,))
-    @test (@inferred lower_rule(d[2], (f,), x)) ==ₛ (1 // 2) * (f[(:, 0), (:, 1)] - f[(:, 0), (:, -1)])
-    @test (@inferred lower_rule(s[1], (f,), x)) ==ₛ f[(:, 1 // 2), (:, 0)] - f[(:, -1 // 2), (:, 0)]
-    @test (@inferred lower_rule(Lifted(WeightedStencil(), 2), (f, g), x)) ==ₛ (1 // 3) * f[(:, 0), (:, 0)] + g[(:, 0), (:, 1)]
+    @test (@inferred lower_rule(d[2], (f,), x)) ==ᵤ (1 // 2) * (f[(:, 0), (:, 1)] - f[(:, 0), (:, -1)])
+    @test (@inferred lower_rule(s[1], (f,), x)) ==ᵤ f[(:, 1 // 2), (:, 0)] - f[(:, -1 // 2), (:, 0)]
+    @test (@inferred lower_rule(Lifted(WeightedStencil(), 2), (f, g), x)) ==ᵤ (1 // 3) * f[(:, 0), (:, 0)] + g[(:, 0), (:, 1)]
 
     @test_throws ArgumentError Lifted(d, 0)
     @test_throws ArgumentError Lifted(d, -1)
@@ -37,11 +37,11 @@ end
     x2 = (Coord(:, 0), Coord(:, 0))
     x3 = (Coord(:, 0), Coord(:, 0), Coord(:, 0))
 
-    @test (@inferred lower_rule(Lifted(op, (1, 2)), (f,), x2)) ==ₛ lower_rule(op, (f,), x2)
-    @test (@inferred lower_rule(Lifted(op, (2, 1)), (f,), x2)) ==ₛ f[(:, 0), (:, 1)] - f[(:, -1), (:, 0)]
-    @test (@inferred lower_rule(Lifted(op, (3, 1)), (f,), x3)) ==ₛ f[(:, 0), (:, 0), (:, 1)] - f[(:, -1), (:, 0), (:, 0)]
+    @test (@inferred lower_rule(Lifted(op, (1, 2)), (f,), x2)) ==ᵤ lower_rule(op, (f,), x2)
+    @test (@inferred lower_rule(Lifted(op, (2, 1)), (f,), x2)) ==ᵤ f[(:, 0), (:, 1)] - f[(:, -1), (:, 0)]
+    @test (@inferred lower_rule(Lifted(op, (3, 1)), (f,), x3)) ==ᵤ f[(:, 0), (:, 0), (:, 1)] - f[(:, -1), (:, 0), (:, 0)]
     # the arguments are sampled at the lifted positions, and cannot contain samples
-    @test Lifted(op, (2, 1))(sin(f))[x2...] ==ₛ sin(f[(:, 0), (:, 1)]) - sin(f[(:, -1), (:, 0)])
+    @test Lifted(op, (2, 1))(sin(f))[x2...] ==ᵤ sin(f[(:, 0), (:, 1)]) - sin(f[(:, -1), (:, 0)])
     @test_throws ArgumentError Lifted(op, (2, 1))(g[(↓, 0), (:, 1)] * f)[x2...]
 
     @test_throws ArgumentError Lifted(op, ())
@@ -64,11 +64,11 @@ end
 @testset "lifting at positions" begin
     @scalars f
     x = (Coord(↓, 1 // 2), Coord(↑, -1 // 2), Coord(:, 1 // 2))
-    @test (@inferred lower_rule(Lifted(ShiftedStencil(), (1, 2)), (f,), x)) ==ₛ
+    @test (@inferred lower_rule(Lifted(ShiftedStencil(), (1, 2)), (f,), x)) ==ᵤ
         f[(↓, 3 // 2), (↑, -1 // 2), (:, 1 // 2)] - f[(↓, 1 // 2), (↑, -3 // 2), (:, 1 // 2)]
     # the rules read the frames of the positions along the lifted axes
-    @test lower_rule(Lifted(DistanceStencil(), 1), (f,), x) ==ₛ (-1 // 2) * f[x...]
-    @test lower_rule(Lifted(DistanceStencil(), 2), (f,), x) ==ₛ (-1 // 2) * f[x...]
+    @test lower_rule(Lifted(DistanceStencil(), 1), (f,), x) ==ᵤ (-1 // 2) * f[x...]
+    @test lower_rule(Lifted(DistanceStencil(), 2), (f,), x) ==ᵤ (-1 // 2) * f[x...]
     # traces in the rules are taken along the lifted axis
-    @test (@inferred lower_rule(Lifted(TraceStencil(), 2), (f,), x)) ==ₛ f[(↓, 1 // 2), ↓, (:, 1 // 2)]
+    @test (@inferred lower_rule(Lifted(TraceStencil(), 2), (f,), x)) ==ᵤ f[(↓, 1 // 2), ↓, (:, 1 // 2)]
 end

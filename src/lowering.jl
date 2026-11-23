@@ -53,7 +53,7 @@ end
 # and a coordinate is the sum of the coordinate of the origin of the frame and the offset
 function sample(term::DTerm, x::NTuple{N, Position})::DTerm where {N}
     return @match term begin
-        DExpr(Inds(_), _) => resample_error()
+        DExpr(Inds(_), _) || DExpr(At(_), _) => resample_error()
         DExpr(Call(op), args) => sample_call(op, args, x)
         AddMul(_, _, _) => mapentries(t -> sample(t, x), term)
         # components of calls kept in component form, e.g. `𝐧[1]`, have no value at the evaluation point
@@ -70,8 +70,28 @@ sample_leaf(term, x) = isconstant(term) ? term : makeinds_unchecked(term, x)
 function sample_call(op, args, x)::DTerm
     term = lower_rule(op, args, x)::DTerm
     tensorrank(term) == 0 || rule_rank_error(op)
-    return term
+    return makeat(term, x)
 end
+
+"""
+    unwrap(term)
+
+Remove the `At` heads recording the positions of the lowered calls in `term`, see [`getindex`](@ref), and rebuild it
+in canonical form, so that the samples of different calls are combined.
+"""
+unwrap(term::DTerm) = Postwalk(unwrap_at)(term)
+
+unwrap_at(term) = @match term begin
+    DExpr(At(_), (arg,)) => arg
+    _ => nothing
+end
+
+"""
+    ==ᵤ(a, b)
+
+Test whether two Chmy terms are structurally equal after [`unwrap`](@ref), see [`==ₛ`](@ref).
+"""
+(==ᵤ)(a::DTerm, b::DTerm) = unwrap(a) ==ₛ unwrap(b)
 
 # a coordinate is the distance from the lower wall in grid units, the coordinate of the origin of the frame plus the
 # offset, and the coordinate of the wall at a trace

@@ -29,19 +29,19 @@ end
     @testset "scalars" begin
         η̃ = @inferred interpolate(η, Grids.MAC)
         # at its locations the term is read as it is, and elsewhere it is interpolated along every axis
-        @test (@inferred η̃[(:, 1 // 2), (↓, 1 // 2)]) ==ₛ η[(:, 1 // 2), (↓, 1 // 2)]
-        @test η̃[(:, 0), (:, 1 // 2)] ==ₛ avg(η[(:, 1 // 2), (:, 1 // 2)], η[(:, -1 // 2), (:, 1 // 2)])
-        @test η̃[(:, 0), (:, 0)] ==ₛ avg(
+        @test (@inferred η̃[(:, 1 // 2), (↓, 1 // 2)]) ==ᵤ η[(:, 1 // 2), (↓, 1 // 2)]
+        @test η̃[(:, 0), (:, 1 // 2)] ==ᵤ avg(η[(:, 1 // 2), (:, 1 // 2)], η[(:, -1 // 2), (:, 1 // 2)])
+        @test η̃[(:, 0), (:, 0)] ==ᵤ avg(
             avg(η[(:, 1 // 2), (:, 1 // 2)], η[(:, -1 // 2), (:, 1 // 2)]),
             avg(η[(:, 1 // 2), (:, -1 // 2)], η[(:, -1 // 2), (:, -1 // 2)])
         )
         # nodes outside the domain are dropped, see `InterpolateFrom`
-        @test (@inferred η̃[(↓, 0), (:, 0)]) ==ₛ avg(η[(↓, 1 // 2), (:, 1 // 2)], η[(↓, 1 // 2), (:, -1 // 2)])
+        @test (@inferred η̃[(↓, 0), (:, 0)]) ==ᵤ avg(η[(↓, 1 // 2), (:, 1 // 2)], η[(↓, 1 // 2), (:, -1 // 2)])
         # traces are read as they are along their axis
-        @test η̃[↓, (:, 0)] ==ₛ avg(η[↓, (:, 1 // 2)], η[↓, (:, -1 // 2)])
+        @test η̃[↓, (:, 0)] ==ᵤ avg(η[↓, (:, 1 // 2)], η[↓, (:, -1 // 2)])
         # collocated at a location, or at one location per axis
-        @test interpolate(u, 𝓅)[(:, 1 // 2)] ==ₛ avg(u[(:, 1)], u[(:, 0)])
-        @test interpolate(u, (𝓅, 𝓈))[(:, 1 // 2), (:, 1 // 2)] ==ₛ avg(u[(:, 1), (:, 1 // 2)], u[(:, 0), (:, 1 // 2)])
+        @test interpolate(u, 𝓅)[(:, 1 // 2)] ==ᵤ avg(u[(:, 1)], u[(:, 0)])
+        @test interpolate(u, (𝓅, 𝓈))[(:, 1 // 2), (:, 1 // 2)] ==ᵤ avg(u[(:, 1), (:, 1 // 2)], u[(:, 0), (:, 1 // 2)])
         @test_throws DimensionMismatch interpolate(u, (𝓅, 𝓈))[(:, 0)]
         # constants are not interpolated
         @test interpolate(1, Grids.MAC) ==ₛ Literal(1)
@@ -52,14 +52,14 @@ end
     @testset "tensors" begin
         # every component is interpolated from its own location
         ṽ = @inferred interpolate(v, Grids.MAC)
-        @test (@inferred ṽ[1][(:, 1 // 2), (:, 1 // 2)]) ==ₛ avg(v[1][(:, 1), (:, 1 // 2)], v[1][(:, 0), (:, 1 // 2)])
-        @test ṽ[2][(:, 1 // 2), (:, 0)] ==ₛ v[2][(:, 1 // 2), (:, 0)]
-        @test sqrt(ṽ ⋅ ṽ)[(:, 1 // 2), (:, 1 // 2)] ==ₛ sqrt(
+        @test (@inferred ṽ[1][(:, 1 // 2), (:, 1 // 2)]) ==ᵤ avg(v[1][(:, 1), (:, 1 // 2)], v[1][(:, 0), (:, 1 // 2)])
+        @test ṽ[2][(:, 1 // 2), (:, 0)] ==ᵤ v[2][(:, 1 // 2), (:, 0)]
+        @test sqrt(ṽ ⋅ ṽ)[(:, 1 // 2), (:, 1 // 2)] ==ᵤ sqrt(
             avg(v[1][(:, 1), (:, 1 // 2)], v[1][(:, 0), (:, 1 // 2)])^2 + avg(v[2][(:, 1 // 2), (:, 1)], v[2][(:, 1 // 2), (:, 0)])^2
         )
         τ̃ = interpolate(τ, Grids.MAC)
-        @test τ̃[1, 1][(:, 1 // 2), (:, 1 // 2)] ==ₛ τ[1, 1][(:, 1 // 2), (:, 1 // 2)]
-        @test τ̃[1, 2][(:, 1 // 2), (:, 1 // 2)] ==ₛ avg(
+        @test τ̃[1, 1][(:, 1 // 2), (:, 1 // 2)] ==ᵤ τ[1, 1][(:, 1 // 2), (:, 1 // 2)]
+        @test τ̃[1, 2][(:, 1 // 2), (:, 1 // 2)] ==ᵤ avg(
             avg(τ[1, 2][(:, 1), (:, 1)], τ[1, 2][(:, 0), (:, 1)]),
             avg(τ[1, 2][(:, 1), (:, 0)], τ[1, 2][(:, 0), (:, 0)])
         )
@@ -75,7 +75,7 @@ end
         # the locations at which a field is read
         readat(u, term) = [k.locations for k in bindings(term) if k isa Chmy.Located && isequal(k.term, u)]
         # in 1D the viscosity is only needed at the cell centres
-        @test r_v[1][(:, 0)] ==ₛ residual(η)[1][(:, 0)]
+        @test r_v[1][(:, 0)] ==ᵤ residual(η)[1][(:, 0)]
         # the same expression reads the fields only at their locations in every dimension, also next to the walls
         for x in (((:, 0), (:, 1 // 2)), ((:, 0), (↓, 1 // 2)), ((:, 0), (:, 1 // 2), (:, 1 // 2)))
             r = r_v[1][x...]
@@ -87,19 +87,19 @@ end
     @testset "several locations" begin
         η̂ = interpolate(η, Grids.FullyStaggered)
         # the term is read at any of its locations
-        @test η̂[(:, 1 // 2), (:, 1 // 2)] ==ₛ η[(:, 1 // 2), (:, 1 // 2)]
-        @test (@inferred η̂[(:, 0), (↓, 0)]) ==ₛ η[(:, 0), (↓, 0)]
-        @test η̂[↓, (:, 1 // 2)] ==ₛ η[↓, (:, 1 // 2)]
+        @test η̂[(:, 1 // 2), (:, 1 // 2)] ==ᵤ η[(:, 1 // 2), (:, 1 // 2)]
+        @test (@inferred η̂[(:, 0), (↓, 0)]) ==ᵤ η[(:, 0), (↓, 0)]
+        @test η̂[↓, (:, 1 // 2)] ==ᵤ η[↓, (:, 1 // 2)]
         # but not interpolated between them
         @test_throws ArgumentError η̂[(:, 0), (:, 1 // 2)]
         # in 1D, every component has a single location
-        @test η̂[(:, 0)] ==ₛ avg(η[(:, 1 // 2)], η[(:, -1 // 2)])
+        @test η̂[(:, 0)] ==ᵤ avg(η[(:, 1 // 2)], η[(:, -1 // 2)])
     end
 
     @testset "overrides" begin
         ũ = override(u, LeftWall => WallValue(g))
         # ghosts read from an override, here the value on the wall
-        @test interpolate(ũ, 𝓈; wall = ReadGhosts)[(↓, 0)] ==ₛ g
-        @test interpolate(ũ, 𝓈)[(↓, 0)] ==ₛ u[(↓, 1 // 2)]
+        @test interpolate(ũ, 𝓈; wall = ReadGhosts)[(↓, 0)] ==ᵤ g
+        @test interpolate(ũ, 𝓈)[(↓, 0)] ==ᵤ u[(↓, 1 // 2)]
     end
 end

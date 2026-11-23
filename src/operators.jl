@@ -36,6 +36,9 @@ asposition(offset::Offset) = Coord(:, offset)
 
 makeinds_unchecked(arg::DTerm, positions::NTuple{N, Position}) where {N} = DExpr(Inds(positions), (arg,))
 
+# the lowered scalar `arg` of a call sampled at the output positions
+makeat(arg::DTerm, positions::NTuple{N, Position}) where {N} = DExpr(At(positions), (arg,))
+
 function makepack(rank::Integer, dims::Integer, kind::TensorKind, data::Tuple{Vararg{DTerm}})
     rank > 0 || throw(ArgumentError("tensors in component form must have a positive rank"))
     dims > 0 || throw(ArgumentError("tensors in component form must have a positive number of dimensions"))
@@ -53,6 +56,7 @@ function maketerm(head::Head, args::Tuple{Vararg{DTerm}})::DTerm
         Call(op) => makecall(op, args)
         Comp(comps) => component(only(args), comps)
         Inds(positions) => makeinds(only(args), positions)
+        At(positions) => makeat(only(args), positions)
         Pack(rank, dims, kind) => makepack(rank, dims, kind, args)
     end
 end

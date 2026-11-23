@@ -77,7 +77,7 @@ include("calculus.jl")
 
 include("topology.jl")
 
-export lower_rule, Project
+export lower_rule, Project, unwrap, ==ᵤ
 include("lowering.jl")
 
 export Lifted

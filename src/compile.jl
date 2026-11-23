@@ -1,8 +1,8 @@
 """
     compile(term, binding; inbounds = false)
 
-Compile `term` into a function `f(data, I, N)`, where `data` are the values of the `binding`, `I` is the
-grid point of the kernel and `N` the number of grid points along each axis. A sample at the coordinate
+Compile the [`unwrap`](@ref)ped `term` into a function `f(data, I, N)`, where `data` are the values of the `binding`,
+`I` is the grid point of the kernel and `N` the number of grid points along each axis. A sample at the coordinate
 `(frame, offset)` reads the index `o + floor(offset)` along its axis, where the origin `o` of the frame is `I[a]` for
 `:`, `1` for `↓`, and `N[a]` for `↑`; traces select the binding, e.g. `g[↓, 𝓈]`, and are not indexed. See
 [`bindings`](@ref).
@@ -13,7 +13,7 @@ function compile(term::DTerm, b::Binding; inbounds = false)
     if inbounds
         push!(body.args, Expr(:inbounds, true))
     end
-    push!(body.args, Expr(:return, toexpr(term, bt)))
+    push!(body.args, Expr(:return, toexpr(unwrap(term), bt)))
     expr = Expr(:function, Expr(:tuple, :data, :I, :N), body)
     return drop_expr(@RuntimeGeneratedFunction(expr))
 end

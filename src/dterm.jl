@@ -455,7 +455,8 @@ once: `term` is expanded in component form in as many dimensions as there are po
 its calls with their [`lower_rule`](@ref), into samples of fields, e.g. `divg(grad(u))[1//2, 1//2]` is a stencil of
 samples `u[-1//2, 1//2]`. Literals and uniform tensors are not sampled, and a coordinate is the
 coordinate of the origin of the frame plus the offset, e.g. `ξ¹[0, :] + 1//2`, or the offset itself in the frame
-of the lower wall. Samples cannot be sampled again, also inside expressions. Traces along some axes only, read at the
+of the lower wall. Every lowered call is wrapped with the head `At`, which records the positions it was sampled at, see
+[`unwrap`](@ref). Samples cannot be sampled again, also inside expressions. Traces along some axes only, read at the
 evaluation point along the others, are taken with [`Project`](@ref).
 """
 function Base.getindex(term::DTerm)
@@ -550,6 +551,7 @@ function headrank(head)
         Inds(_) => 1
         Call(_) => 2
         Pack(_, _, _) => 3
+        At(_) => 4
     end
 end
 
@@ -568,7 +570,7 @@ function isless_expr(x, y)::Bool
             ax[1] ==ₛ ay[1] || return ax[1] <ₛ ay[1]
             isless_args(ix, iy)
         end
-        (Inds(ix), Inds(iy)) => begin
+        (Inds(ix), Inds(iy)) || (At(ix), At(iy)) => begin
             ax[1] ==ₛ ay[1] || return ax[1] <ₛ ay[1]
             isless_args(ix, iy, isless_position)
         end
