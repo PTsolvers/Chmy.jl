@@ -30,22 +30,24 @@ function lower_rule(lf::Lifted, args::Tuple, inds::NTuple{N, Position}) where {N
     checkscalar(lf, args)
     # the arguments are opaque, so that the rule samples them as leaves at the positions along the lifted axes
     term = lower_rule(lf.op, map(opaque, args), map(a -> inds[a], lf.axes))::DTerm
-    return Postwalk(Unlift(inds, lf.axes))(term)
+    return Unlift(inds, lf.axes)(term)
 end
 
 # the term lowered by the rule of a lifted operator at the positions along the lifted `axes`, with the positions
 # inserted at `inds`: the expressions are sampled at the inserted positions, and the sampled opaque arguments are
 # replaced by their arguments sampled there; the rules are assumed not to sample opaque terms of their own
-struct Unlift{N, K} <: AbstractRule
+struct Unlift{N, K}
     inds::NTuple{N, Position}
     axes::NTuple{K, Int}
 end
 
-function (u::Unlift)(term::DTerm)
+# the term is rewritten top-down, and the samples of the arguments are not visited: a bottom-up walk would rewrite
+# them again when a rebuilt expression collapses to one of them, e.g. a sum with a zero sample on a wall
+function (u::Unlift)(term::DTerm)::DTerm
     return @match term begin
-        DExpr(At(y), (arg,)) => makeat(arg, insert_positions(u.inds, u.axes, y))
+        DExpr(At(y), (arg,)) => makeat(u(arg), insert_positions(u.inds, u.axes, y))
         DExpr(Inds(y), (Opaque(arg),)) => arg[insert_positions(u.inds, u.axes, y)...]
-        _ => nothing
+        _ => walkargs(u, term)
     end
 end
 

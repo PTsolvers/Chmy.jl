@@ -74,4 +74,8 @@ end
     @test lower_rule(Lifted(DistanceStencil(), 2), (f,), x) ==ᵤ (-1 // 2) * f[x...]
     # traces in the rules are taken along the lifted axis
     @test (@inferred lower_rule(Lifted(TraceStencil(), 2), (f,), x)) ==ᵤ f[(↓, 1 // 2), ↓, (:, 1 // 2)]
+    # the stencil collapses to the sample of the argument when the other sample is zero on the wall
+    @scalars g
+    h = override(f, Boundary => 0) * g
+    @test StaggeredCentralDifference()[2](h)[(:, 0), (↓, 1 // 2)] ==ᵤ f[(:, 0), (↓, 1)] * g[(:, 0), (↓, 1)]
 end
