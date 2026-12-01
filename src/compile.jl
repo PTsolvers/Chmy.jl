@@ -4,8 +4,8 @@
 Compile the [`unwrap`](@ref)ped `term` into a function `f(data, I, N)`, where `data` are the values of the `binding`,
 `I` is the grid point of the kernel and `N` the number of grid points along each axis. A sample at the coordinate
 `(frame, offset)` reads the index `o + floor(offset)` along its axis, where the origin `o` of the frame is `I[a]` for
-`:`, `1` for `↓`, and `N[a]` for `↑`; traces select the binding, e.g. `g[↓, 𝓈]`, and are not indexed. See
-[`bindings`](@ref).
+`:`, `1` for `↓`, and `N[a]` for `↑`; collapsed positions select the binding, e.g. `g[↓, 𝓈]`, and are not
+indexed. See [`bindings`](@ref).
 """
 function compile(term::DTerm, b::Binding; inbounds = false)
     bt = binding_types(b)
@@ -76,9 +76,9 @@ function toexpr_inds(arg, positions, b)
     return Expr(:ref, data_expr, Iterators.flatten(inds)...)
 end
 
-# the index of the sample along the axis `a`, traces are not indexed
+# the index of the sample along the axis `a`, collapsed positions are not indexed
 index_expr(c::Coord, a) = (offset_expr(origin_expr(c, a), floor(Int, c.offset)),)
-index_expr(::Trace, a) = ()
+index_expr(::Collapsed, a) = ()
 
 # the index of the origin of the frame of a coordinate
 origin_expr(c::Coord, a) = origin_expr(c.frame, a)

@@ -181,8 +181,8 @@ end
 
 The value at the evaluation point of the polynomial interpolating the argument at the `order` positions nearest to
 it at the `location`, `𝓅` or `𝓈`, and the argument itself at the `location`, e.g. `InterpolateFrom(𝓈)` interpolates
-linearly from the segments. Next to the walls, the nodes are chosen by the [`WallPolicy`](@ref) `wall`. Traces are
-read as they are, since they are constant along the axis.
+linearly from the segments. Next to the walls, the nodes are chosen by the [`WallPolicy`](@ref) `wall`. Collapsed
+positions are read as they are, since they are constant along the axis.
 """
 struct InterpolateFrom <: Operator
     location::Union{Point, Segment}
@@ -200,9 +200,9 @@ function checkranks(d::Union{Interpolate, InterpolateFrom}, args::Tuple{Vararg{D
     return checkscalar(d, args)
 end
 
-# traces are at every location, since they are constant along the axis
+# collapsed positions are at every location, since they are constant along the axis
 athome(l, c::Coord) = location(c) == l
-athome(l, ::Trace) = true
+athome(l, ::Collapsed) = true
 
 # away from the location, the nodes are the positions at the location centred on the coordinate, as chosen by the wall
 # policy

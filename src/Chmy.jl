@@ -20,8 +20,8 @@ RuntimeGeneratedFunctions.init(@__MODULE__)
 export ⋅, ×, tr, det, diag, transpose
 
 export DTerm, Literal, Coordinate, Operator, Fun
-export 𝓅, 𝓈, ↓, ↑, Coord, Trace, Position
-export AnyNormal, AnyTangent, 𝐧, 𝐭
+export 𝓅, 𝓈, ↓, ↑, Coord, Collapsed, Position
+export AnyNormal, AnyTangent, 𝐧, 𝐭, 𝒫
 include("types.jl")
 
 export isexpr, iscall
@@ -46,7 +46,7 @@ const ξ³ = Coordinate(3)
 export ⊡, ⊗, sym, asym, cof, adj, gram, cogram
 include("operators.jl")
 
-export evaluate, component
+export evaluate, component, slotaxes
 include("evaluate.jl")
 
 include("utils.jl")
@@ -78,7 +78,7 @@ include("calculus.jl")
 
 include("topology.jl")
 
-export lower_rule, Project, unwrap, ==ᵤ
+export lower_rule, Project, Trace, trace, unwrap, ==ᵤ
 include("lowering.jl")
 
 export Lifted

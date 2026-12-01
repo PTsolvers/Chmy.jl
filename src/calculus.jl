@@ -49,13 +49,23 @@ end
 # the component `I` of the gradient differentiates the component `tail(I)` of the argument along the axis `first(I)`
 component(grad::Gradient, (t,)::Tuple{DTerm}, I) = grad.op[first(I)](component(t, Base.tail(I)))
 
-function evaluate(divg::Divergence, (t,)::Tuple{DTerm}, dims)
-    return pack(I -> sum(divg.op[i](t[i, I...]) for i in 1:dims), Kind.None(), tensorrank(t) - 1, dims)
+# the derivatives are along the axes where the samples vary
+slotaxes(::Gradient, (t,)::Tuple{DTerm}, space) = isnothing(space) ? nothing : (space.intrinsic, slotsof(t)...)
+
+# the first index of the argument is contracted with the derivatives, which are along the axes where the samples vary
+function evaluate(divg::Divergence, (t,)::Tuple{DTerm}, space)
+    isnothing(space) && return nothing
+    slots = packslots(t)
+    first(slots) == space.intrinsic || contraction_error(space.intrinsic, first(slots))
+    return pack(I -> sum((divg.op[i](t[i, I...]) for i in space.intrinsic); init = ZERO), Kind.None(), Base.tail(slots))
 end
 
-function evaluate(curl::Curl, (v,)::Tuple{DTerm}, dims)
-    dims == 3 || throw(ArgumentError(LazyString("curl is only supported for 3D vector fields, got dimension ", dims)))
-    return pack(Kind.None(), 1, dims) do (i,)
+function evaluate(curl::Curl, (v,)::Tuple{DTerm}, space)
+    isnothing(space) && return nothing
+    axes = (1, 2, 3)
+    packslots(v) == (axes,) && space.intrinsic == axes ||
+        throw(ArgumentError(LazyString("curl is only supported for 3D vector fields in 3D, got the axes ", packslots(v), " and the derivatives along ", space.intrinsic)))
+    return pack(Kind.None(), 1, axes) do (i,)
         j, k = mod1(i + 1, 3), mod1(i + 2, 3)
         curl.op[j](v[k]) - curl.op[k](v[j])
     end

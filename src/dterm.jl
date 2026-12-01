@@ -258,13 +258,14 @@ end
 # specialize on tuple length to avoid boxing in isuniform recursive call (Julia 1.13)
 all_isuniform(args::NTuple{N, DTerm}) where {N} = all(isuniform, args)
 
-# uniform terms and pointwise functions of them are the same at every position, unlike other uniform calls, whose
-# lowering can depend on the position, e.g. overrides of uniform terms
+# uniform scalars, the components of uniform tensors, and pointwise functions of them are the same at every position
+# and for any axes, unlike other uniform calls, whose lowering can depend on the position, e.g. overrides of uniform
+# terms, or on the axes, e.g. contractions of uniform tensors
 function isconstant(term::DTerm)
     return @match term begin
         Literal(_) => true
-        Tensor(_, _, _, uniform) => uniform
-        DExpr(Comp(_), (arg,)) => isconstant(arg)
+        Tensor(rank, _, _, uniform) => uniform && rank == 0
+        DExpr(Comp(_), (Tensor(_, _, _, uniform),)) => uniform
         DExpr(Call(op), args) => isconstant(op, args)
         AddMul(_, _, dict) => all(isconstant, Iterators.flatten((dict.keys, dict.vals)))
         _ => false
@@ -403,11 +404,11 @@ function entries(term::DTerm)
     end
 end
 
-# the number of dimensions of a tensor in component form
-function packdims(term::DTerm)
+# the axes taken by each index of a tensor in component form
+function packslots(term::DTerm)
     return @match term begin
-        DExpr(Pack(_, dims, _), _) => dims
-        _ => throw(ArgumentError("only tensors in component form have a number of dimensions"))
+        DExpr(Pack(_, slots, _), _) => slots
+        _ => throw(ArgumentError("only tensors in component form have axes"))
     end
 end
 
@@ -482,16 +483,16 @@ Without indices, return the scalar `term` itself. Otherwise, construct a symboli
 and diagonal tensor structure. Zero and identity tensors return literal component values, and packed
 tensors return the stored entry.
 If `term` is a scalar, sample `term` at the absolute `positions`, one per axis: coordinates `(frame, offset)`, see
-[`Coord`](@ref), offsets from the origin, `u[1//2]` being `u[(:, 1//2)]`, or the traces `↓`, `↑` and `:`, see
-[`Trace`](@ref), e.g. `g[↓, 1//2]`. The sample is lowered at
+[`Coord`](@ref), offsets from the origin, `u[1//2]` being `u[(:, 1//2)]`, or the collapsed positions `↓`, `↑` and
+`:`, see [`Collapsed`](@ref), e.g. `g[↓, 1//2]`. The sample is lowered at
 once: `term` is expanded in component form in as many dimensions as there are positions, see [`components`](@ref), and
 its calls with their [`lower_rule`](@ref), into samples of fields, e.g. `divg(grad(u))[1//2, 1//2]` is a stencil of
 samples `u[-1//2, 1//2]`. Literals and uniform tensors are not sampled, and a coordinate is the
 coordinate of the origin of the frame plus the offset, e.g. `ξ¹[0, :] + 1//2`, or the offset itself in the frame
 of the lower wall. The sample is a constant, a sample of a leaf, or an expression wrapped with the head `At`, which
 records the positions it is sampled at, see [`indices`](@ref), as do the samples taken by the rules inside it, see
-[`unwrap`](@ref). Samples cannot be sampled again, also inside expressions. Traces along some axes only, read at the
-evaluation point along the others, are taken with [`Project`](@ref).
+[`unwrap`](@ref). Samples cannot be sampled again, also inside expressions. Samples collapsed along some axes only, read
+at the evaluation point along the others, are taken with [`Project`](@ref).
 """
 function Base.getindex(term::DTerm)
     tensorrank(term) == 0 || throw(ArgumentError("number of subscripts not matching tensor rank"))
@@ -527,9 +528,9 @@ function component(term::DTerm, I::NTuple{N, Int}) where {N}
                 error("unreachable")
             end
         end
-        DExpr(Pack(_, dims, kind), data) => begin
-            all(i -> 1 <= i <= dims, I) || throw(BoundsError(term, I))
-            pack_entry(kind, dims, data, I)
+        DExpr(Pack(_, slots, kind), data) => begin
+            all(map(in, I, slots)) || throw(BoundsError(term, I))
+            slot_entry(kind, slots, data, I)::DTerm
         end
         DExpr(Call(op), args) => begin
             result = component(op, args, I)::Union{Nothing, DTerm}
@@ -541,7 +542,7 @@ function component(term::DTerm, I::NTuple{N, Int}) where {N}
     end
 end
 Base.getindex(term::DTerm, positions::Vararg{PositionLike, N}) where {N} = makeinds(term, positions)
-# samples at traces only, which would otherwise be ambiguous with the binding keys `term[locations...]`
+# samples at collapsed positions only, which would otherwise be ambiguous with the binding keys `term[locations...]`
 Base.getindex(term::DTerm, p::Global, ps::Vararg{Global, N}) where {N} = makeinds(term, (p, ps...))
 
 # hashing DTerms
@@ -638,14 +639,14 @@ function isless_args(xs, ys, lt = <ₛ)
 end
 
 # samples of a field are ordered by the frames of their coordinates, then by descending offsets, so that stencils read
-# `f[1//2] - f[-1//2]`, followed by the traces
+# `f[1//2] - f[-1//2]`, followed by the collapsed positions
 function isless_position(x::Coord, y::Coord)
     x.frame === y.frame || return globalrank(x.frame) < globalrank(y.frame)
     return x.offset > y.offset
 end
-isless_position(::Coord, ::Trace) = true
-isless_position(::Trace, ::Coord) = false
-isless_position(x::Trace, y::Trace) = globalrank(x.element) < globalrank(y.element)
+isless_position(::Coord, ::Collapsed) = true
+isless_position(::Collapsed, ::Coord) = false
+isless_position(x::Collapsed, y::Collapsed) = globalrank(x.element) < globalrank(y.element)
 
 globalrank(::Lower) = 0
 globalrank(::Upper) = 1

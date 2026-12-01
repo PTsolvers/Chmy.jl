@@ -1,5 +1,5 @@
 # the key binding the samples of a scalar field at the `locations` to data, e.g. `u[𝓈, 𝓈]` for all samples at
-# half-integer offsets, or `g[↓, 𝓈]` for the samples of the trace on the lower wall of the first axis
+# half-integer offsets, or `g[↓, 𝓈]` for the samples on the lower wall of the first axis
 struct Located
     term::DTerm
     locations::Tuple{Vararg{Location}}
@@ -16,15 +16,15 @@ Base.hash(l::Located, h::UInt) = hash(l.locations, hash(l.term, hash(:Located, h
 # a binding key, at least one location is a point or a segment, otherwise the sample is the key itself
 Base.getindex(term::DTerm, locs::Vararg{Location, N}) where {N} = Located(term, locs)
 
-# the key of the sample of `term` at `positions`: samples at traces only are their own keys
+# the key of the sample of `term` at `positions`: samples at collapsed positions only are their own keys
 bindkey(term::DTerm, positions) = Located(term, map(location, positions))
-bindkey(term::DTerm, positions::Tuple{Vararg{Trace}}) = makeinds_unchecked(term, positions)
+bindkey(term::DTerm, positions::Tuple{Vararg{Collapsed}}) = makeinds_unchecked(term, positions)
 
 """
     bindings(term)
 
 Returns the tuple of keys of the data that `term` reads, in the order of their first appearance: the
-locations of the sampled fields, e.g. `u[𝓈, 𝓈]` for `u[1//2, (↓, 3//2)]`, samples at traces only, e.g.
+locations of the sampled fields, e.g. `u[𝓈, 𝓈]` for `u[1//2, (↓, 3//2)]`, samples at collapsed positions only, e.g.
 `g[↓, :]`, and uniform terms. Coordinates are not bound.
 """
 function bindings(term::DTerm)

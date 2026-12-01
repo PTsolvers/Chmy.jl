@@ -3,9 +3,10 @@
 # without a rule are evaluated numerically
 function makecall(op::Operator, args::NTuple{N, DTerm})::DTerm where {N}
     checkranks(op, args)
-    dims = packed_dims(args)
-    if !isnothing(dims)
-        result = evaluate(op, args, dims)::Union{Nothing, DTerm}
+    # the index spaces of the samples are not known yet, so only the rules that do not create indices apply, e.g. the
+    # gradient of a tensor in component form is expanded once sampled, along the axes where the samples vary
+    if ispacked(args)
+        result = evaluate(op, args, nothing)::Union{Nothing, DTerm}
         isnothing(result) || return result
     end
     result = evaluate(op, args)::Union{Nothing, DTerm}
@@ -27,12 +28,12 @@ makecomp_unchecked(arg::DTerm, comp::NTuple{N, Int}) where {N} = DExpr(Comp(comp
 function makeinds(arg::DTerm, positions::NTuple{N, PositionLike}) where {N}
     tensorrank(arg) == 0 || throw(ArgumentError("only scalars can be arguments to indexing expression"))
     x = map(asposition, positions)
-    term = sample(components(arg, N), x)
+    term = sample(components(arg, Space(x)), x)
     return isconstant(term) || isinds(term) ? term : makeat(term, x)
 end
 
 asposition(p::Position) = p
-asposition(p::Global) = Trace(p)
+asposition(p::Global) = Collapsed(p)
 asposition((frame, offset)::Tuple{Global, Offset}) = Coord(frame, offset)
 # an offset is a coordinate from the origin, `u[1//2]` is `u[(:, 1//2)]`
 asposition(offset::Offset) = Coord(:, offset)
@@ -42,16 +43,20 @@ makeinds_unchecked(arg::DTerm, positions::NTuple{N, Position}) where {N} = DExpr
 # the lowered scalar `arg` sampled at the output positions
 makeat(arg::DTerm, positions::Tuple{Vararg{Position}}) = DExpr(At(positions), (arg,))
 
-function makepack(rank::Integer, dims::Integer, kind::TensorKind, data::Tuple{Vararg{DTerm}})
+function makepack(rank::Integer, slots::Tuple{Vararg{Tuple{Vararg{Int}}}}, kind::TensorKind, data::Tuple{Vararg{DTerm}})
     rank > 0 || throw(ArgumentError("tensors in component form must have a positive rank"))
-    dims > 0 || throw(ArgumentError("tensors in component form must have a positive number of dimensions"))
-    if length(data) != ncomponents(kind, dims, rank)
+    length(slots) == rank || throw(ArgumentError("tensors in component form must have the axes of every index"))
+    for axes in slots
+        (all(>(0), axes) && issorted(axes) && allunique(axes)) || throw(ArgumentError("the axes of a tensor in component form must be increasing and positive"))
+    end
+    kind == Kind.None() || allequal(slots) || throw(ArgumentError("tensors with symmetries must have the same axes for every index"))
+    if length(data) != ncomponents(kind, slotdims(kind, slots), rank)
         throw(ArgumentError("number of entries must match the number of stored components of the tensor"))
     end
     any(x -> tensorrank(x) > 0, data) && throw(ArgumentError("entries of a tensor in component form must be scalars"))
-    return canonical_pack(rank, dims, kind, data)
+    return canonical_pack(rank, slots, kind, data)
 end
-makepack_unchecked(rank::Integer, dims::Integer, kind::TensorKind, data::Tuple{Vararg{DTerm}}) = DExpr(Pack(rank, dims, kind), data)
+makepack_unchecked(rank::Integer, slots::Tuple{Vararg{Tuple{Vararg{Int}}}}, kind::TensorKind, data::Tuple{Vararg{DTerm}}) = DExpr(Pack(rank, slots, kind), data)
 
 # the canonical term with the head `head` and the children `args`
 function maketerm(head::Head, args::Tuple{Vararg{DTerm}})::DTerm
@@ -60,24 +65,12 @@ function maketerm(head::Head, args::Tuple{Vararg{DTerm}})::DTerm
         Comp(comps) => component(only(args), comps)
         Inds(positions) => makeinds(only(args), positions)
         At(positions) => makeat(only(args), positions)
-        Pack(rank, dims, kind) => makepack(rank, dims, kind, args)
+        Pack(rank, slots, kind) => makepack(rank, slots, kind, args)
     end
 end
 
-# the number of dimensions of the arguments if all tensor arguments are in component form, and `nothing` otherwise
-function packed_dims(args)
-    dims = nothing
-    for x in args
-        tensorrank(x) == 0 && continue
-        ispack(x) || return nothing
-        d = packdims(x)
-        if !isnothing(dims) && dims != d
-            throw(DimensionMismatch("tensors in component form must have the same number of dimensions"))
-        end
-        dims = d
-    end
-    return dims
-end
+# whether the arguments have tensors, all in component form
+ispacked(args) = any(x -> tensorrank(x) > 0, args) && all(x -> tensorrank(x) == 0 || ispack(x), args)
 
 BroadcastedFun(op::Fun) = BroadcastedFun(op.f)
 Fun(op::BroadcastedFun) = Fun(op.f)

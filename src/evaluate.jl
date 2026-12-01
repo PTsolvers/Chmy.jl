@@ -1,7 +1,7 @@
 """
     evaluate(term)
     evaluate(op, args)
-    evaluate(op, args, dims)
+    evaluate(op, args, space)
 
 Rebuild `term` bottom-up through the canonical constructors. Terms built with operators, `getindex`, and `pack` are
 already canonical, i.e. the representative of their class under the algebraic and tensor rules, so `evaluate` is
@@ -13,11 +13,14 @@ literals is evaluated numerically, e.g. `sin(Literal(0))`, and other calls are k
 `f` are methods of `evaluate(::typeof(f), args)`, and the rules of other operators are methods of
 `evaluate(::MyOperator, args)`. A rule may construct any term except the call `op(args...)` itself.
 
-The third method is the rule of the call in `dims` dimensions, with its arguments in component form, applied when the
-call is constructed with tensors in component form, see [`pack`](@ref), and by [`components`](@ref). It returns the
-call in component form, a [`pack`](@ref) or a scalar, e.g. for the trace or the divergence, built from the arguments,
-or `nothing`. By default, tensor-valued calls are evaluated with the rules of their components, see
-[`component`](@ref).
+The third method is the rule of the call with its arguments in component form, applied by [`components`](@ref) for
+samples with the index spaces `space`, the axes of the domain and the axes where the samples vary, and when the call
+is constructed with tensors in component form, see [`pack`](@ref), with `space` equal to `nothing`. It returns the
+call in component form, a [`pack`](@ref) or a scalar, e.g. for the matrix trace `tr` or the divergence, built from the
+arguments, or `nothing`. The indices of the result take
+the axes of the indices of the arguments, and only the rules creating indices read `space`, e.g. the gradient. By
+default, tensor-valued calls are evaluated with the rules of their components, see [`component`](@ref), with the
+indices given by [`slotaxes`](@ref).
 """
 function evaluate(term::DTerm)::DTerm
     return @match term begin
@@ -33,18 +36,20 @@ evaluate(::Operator, args) = nothing
 evaluate(op::Fun, args) = evaluate(op.f, args)
 
 # tensor-valued calls are evaluated component by component if every component has a rule
-function evaluate(op, args, dims)
+function evaluate(op, args, space)
     rank = tensorrank(op, args)
     rank > 0 || return nothing
+    slots = slotaxes(op, args, space)
+    (isnothing(slots) || length(slots) != rank) && return nothing
     data = DTerm[]
-    complete = visit_components(Kind.None(), dims, rank) do I, state
+    complete = visit_components(Kind.None(), slots) do I, state
         c = component(op, args, I)::Union{Nothing, DTerm}
         isnothing(c) || push!(data, c)
         return state && !isnothing(c)
     end
-    return complete ? makepack(rank, dims, Kind.None(), Tuple(data)) : nothing
+    return complete ? makepack(rank, slots, Kind.None(), Tuple(data)) : nothing
 end
-evaluate(op::Fun, args, dims) = evaluate(op.f, args, dims)
+evaluate(op::Fun, args, space) = evaluate(op.f, args, space)
 
 """
     component(op, args, I)
@@ -64,8 +69,17 @@ evaluate(op::ZeroTensor, args) = iszero(op.rank) ? ZERO : nothing
 evaluate(op::IdTensor, args) = iszero(op.rank) ? ONE : nothing
 component(::ZeroTensor, args, I) = ZERO
 component(::IdTensor, args, I) = allequal(I) ? ONE : ZERO
-evaluate(op::ZeroTensor, args, dims) = literal_pack(ZERO, dims, op.rank)
-evaluate(op::IdTensor, args, dims) = literal_pack(ONE, dims, op.rank)
+# the identity of the tangent space, e.g. the identity of a wall has the trace `n - 1`, and the zero tensor of the
+# domain, so that it is the data of rules for every component, e.g. a zero traction
+evaluate(op::ZeroTensor, args, space::Space) = literal_pack(ZERO, space.ambient, op.rank)
+evaluate(op::IdTensor, args, space::Space) = literal_pack(ONE, space.intrinsic, op.rank)
+
+# the projection onto the tangent space, whose first index is intrinsic and the second ambient, so that `𝒫 ⋅ v` is the
+# tangential part of an ambient vector, and `𝒫' ⋅ w` the ambient vector of a tangent vector
+tensorrank(::TangentProjector, args) = 2
+checkranks(::TangentProjector, ::Tuple{}) = nothing
+component(::TangentProjector, args, (i, j)) = i == j ? ONE : ZERO
+slotaxes(::TangentProjector, args, space::Space) = (space.intrinsic, space.ambient)
 
 # functions have no rules by default
 evaluate(f, args) = nothing
@@ -430,7 +444,6 @@ end
 
 # a sum or a product of tensors in component form is in component form
 function packed(term)
-    dims = packed_dims(term.dict.keys)
-    isnothing(dims) && return term
-    return pack(I -> component(term, I), Kind.None(), tensorrank(term), dims)
+    ispacked(term.dict.keys) || return term
+    return pack(I -> component(term, I), Kind.None(), commonslots(term.dict.keys))
 end

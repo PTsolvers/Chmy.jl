@@ -4,11 +4,11 @@ using Chmy
 @testset "bindings" begin
     @scalars u g
     @uniform @scalars a
-    # samples are bound by the location of their positions, whatever the frame, traces by their element
+    # samples are bound by the location of their positions, whatever the frame, collapsed positions by their element
     @test isequal(bindings(a * u[(:, 1 // 2), (↓, 3 // 2)] + u[(↑, -1 // 2), (:, 1 // 2)]), (u[𝓈, 𝓈], a))
     # in the order of the canonical form
     @test isequal(bindings(u[(:, 0), (:, 1 // 2)] * g[↓, (:, 1)]), (g[↓, 𝓅], u[𝓅, 𝓈]))
-    # samples at traces only are their own keys, and coordinates are not bound
+    # samples at collapsed positions only are their own keys, and coordinates are not bound
     @test isequal(bindings(g[↓, :] + u[(:, 1), (:, 1)]), (g[↓, :], u[𝓅, 𝓅]))
     @test isequal(bindings((ξ¹ * u)[(:, 0)]), (u[𝓅],))
     @test u[𝓈, ↓] isa Chmy.Located

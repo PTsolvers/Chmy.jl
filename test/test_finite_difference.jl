@@ -32,9 +32,9 @@ using Chmy
         @test (@inferred lower_rule(ForwardDifference(3), f, i)) ==ₛ 2 * f[(:, 1)] - (3 // 2) * f[(:, 0)] - (1 // 2) * f[(:, 2)]
         @test (@inferred lower_rule(StaggeredForwardDifference(), f, i)) ==ₛ f[(:, 3 // 2)] - f[(:, 1 // 2)]
         @test (@inferred lower_rule(StaggeredBackwardDifference(3), f, i)) ==ₛ f[(:, -5 // 2)] + 2 * f[(:, -1 // 2)] - 3 * f[(:, -3 // 2)]
-        # in the frame of the wall, and at traces, which are constant along the axis
+        # in the frame of the wall, and at collapsed positions, which are constant along the axis
         @test (@inferred lower_rule(StaggeredCentralDifference(), f, Coord(↓, 1 // 2))) ==ₛ f[(↓, 1)] - f[(↓, 0)]
-        @test (@inferred lower_rule(StaggeredCentralDifference(), f, Trace(↑))) ==ₛ Literal(0)
+        @test (@inferred lower_rule(StaggeredCentralDifference(), f, Collapsed(↑))) ==ₛ Literal(0)
     end
 
     @testset "invalid parameters" begin

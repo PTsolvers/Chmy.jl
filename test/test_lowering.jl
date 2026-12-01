@@ -9,9 +9,9 @@ Chmy.lower_rule(op::Pointwise, f::DTerm, inds::Tuple) = op(f[inds...])
 struct Shifted <: Operator end
 Chmy.lower_rule(::Shifted, f::DTerm, i::Position) = f[i + 1]
 
-# a scalar operator depending only on the number of dimensions
+# a scalar operator depending only on the number of axes where the samples vary
 struct Scaled <: Operator end
-Chmy.evaluate(::Scaled, args::Tuple{DTerm}, dims) = args[1] / dims
+Chmy.evaluate(::Scaled, args::Tuple{DTerm}, space) = args[1] / length(space.intrinsic)
 
 # an operator whose rule returns a tensor in component form instead of a scalar
 struct Unindexed <: Operator end
@@ -52,17 +52,17 @@ Chmy.checkranks(::Unexpanded, ::Tuple{Vararg{DTerm}}) = nothing
         @test Project(↑, 1)(e)[x...] ==ᵤ e[↑, (:, -1 // 2)]
     end
 
-    @testset "traces" begin
+    @testset "collapsed positions" begin
         # projections replace the position along their axis, and the innermost one wins
         @test (@inferred Project(↓, 1)(f)[(:, 1 // 2), (:, 0)]) ==ᵤ f[↓, (:, 0)]
         @test (@inferred Project(↑, 1)(Project(↓, 1)(f))[o...]) ==ᵤ f[↓, (:, 0)]
         @test (@inferred Project(↓, 2)(Project(:, 1)(f))[(:, 0), (:, 1 // 2)]) ==ᵤ f[:, ↓]
-        # traces are constant along their axis, so their normal derivative vanishes, and not along the other axes
+        # projections are constant along their axis, so their normal derivative vanishes, and not along the other axes
         @test s[1](Project(↓, 1)(f))[(:, 0), (:, 1 // 2)] ==ᵤ Literal(0)
         @test s[2](Project(↓, 1)(f))[(:, 0), (:, 1 // 2)] ==ᵤ f[↓, (:, 1)] - f[↓, (:, 0)]
         @test s[1](f)[↓, (:, 1 // 2)] ==ᵤ Literal(0)
         @test s[2](f)[↓, (:, 1 // 2)] ==ᵤ f[↓, (:, 1)] - f[↓, (:, 0)]
-        # lowering at a trace evaluates the expression on the traces
+        # lowering at a collapsed position evaluates the expression there
         @test (sin(f) * s[1](g))[(:, 0), :] ==ᵤ sin(f[(:, 0), :]) * (g[(:, 1 // 2), :] - g[(:, -1 // 2), :])
     end
 
@@ -94,8 +94,9 @@ Chmy.checkranks(::Unexpanded, ::Tuple{Vararg{DTerm}}) = nothing
             (u[1][(:, 1), (:, 1 // 2)] - u[1][(:, 0), (:, 1 // 2)]) + (u[2][(:, 1 // 2), (:, 1)] - u[2][(:, 1 // 2), (:, 0)])
         @test (@inferred (A ⋅ B)[1, 2][o...]) ==ᵤ A[1, 1][o...] * B[1, 2][o...] + A[1, 2][o...] * B[2, 2][o...]
         @test (@inferred (f .+ g)[o...]) ==ᵤ f[o...] + g[o...]
-        # components exceeding the number of dimensions
-        @test_throws BoundsError u[3][o...]
+        # components of fields beyond the axes of the samples are fields too, e.g. the physical components of an
+        # embedding, while components of calls are bounded by their indices
+        @test (@inferred components(u, 3)[3][o...]) ==ᵤ u[3][o...]
         @test_throws BoundsError divg(A)[3][o...]
     end
 
@@ -158,7 +159,7 @@ Chmy.checkranks(::Unexpanded, ::Tuple{Vararg{DTerm}}) = nothing
         @test (@inferred head(sin(f)[x...])) == Chmy.At(x)
         @test head(Δ[x...]) == Chmy.At(x)
         @test head(only(children(sin(f)[x...]))) == Chmy.Call(Fun(sin))
-        @test head(only(children(Project(↓, 1)(sin(f))[x...]))) == Chmy.At((Trace(↓),))
+        @test head(only(children(Project(↓, 1)(sin(f))[x...]))) == Chmy.At((Collapsed(↓),))
         # a rule returning a sample of a leaf keeps its position
         @test (@inferred Shifted()(f)[x...]) ==ₛ f[(:, 3 // 2)]
         # a sample is a constant, a sample of a leaf, or an expression sampled at the positions

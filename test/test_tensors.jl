@@ -63,7 +63,8 @@ import LinearAlgebra
         @test (@inferred components(scalar, 2)) === scalar
         uc = components(u, 2)
         @test (@inferred components(uc, 2)) === uc
-        @test_throws DimensionMismatch components(uc, 3)
+        # the indices of tensors in component form may range over other axes than those of the samples
+        @test (@inferred components(components(u, 3), 2)) ==ₛ components(u, 3)
     end
 
     @testset "kind promotion and detection" begin

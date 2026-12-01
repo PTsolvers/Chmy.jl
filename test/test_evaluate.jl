@@ -207,7 +207,7 @@ Chmy.evaluate(::typeof(sq), (x,)::Tuple{DTerm}) = Chmy.argof(sqrt, x)
         @test result ==ₛ sin(a + 2)
         @test value(last(arguments(only(arguments(result))))) === 2
         @test (@inferred evaluate(raw(tr, raw(⋅, raw(⋅, raw(inv, A), A), A)))) ==ₛ tr(A)
-        @test tensorkind(@inferred evaluate(DExpr(Pack(2, 2, Kind.None()), (a, b, b, c)))) == Kind.Sym()
+        @test tensorkind(@inferred evaluate(DExpr(Pack(2, ((1, 2), (1, 2)), Kind.None()), (a, b, b, c)))) == Kind.Sym()
     end
 
     @testset "fixed points" begin

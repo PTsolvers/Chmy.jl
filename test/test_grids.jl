@@ -37,7 +37,7 @@ end
         )
         # nodes outside the domain are dropped, see `InterpolateFrom`
         @test (@inferred η̃[(↓, 0), (:, 0)]) ==ᵤ avg(η[(↓, 1 // 2), (:, 1 // 2)], η[(↓, 1 // 2), (:, -1 // 2)])
-        # traces are read as they are along their axis
+        # collapsed positions are read as they are along their axis
         @test η̃[↓, (:, 0)] ==ᵤ avg(η[↓, (:, 1 // 2)], η[↓, (:, -1 // 2)])
         # collocated at a location, or at one location per axis
         @test interpolate(u, 𝓅)[(:, 1 // 2)] ==ᵤ avg(u[(:, 1)], u[(:, 0)])

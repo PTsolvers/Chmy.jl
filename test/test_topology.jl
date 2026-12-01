@@ -18,13 +18,13 @@ end
     @test distance(Coord(↓, -1 // 2)) == 1 // 2
     @test distance(Coord(↑, 1 // 2)) == 1 // 2
     @test isnothing(distance(Coord(:, 1 // 2)))
-    @test isnothing(distance(Trace(↓)))
-    # the sides of the face next to the positions, traces are never next to a wall
-    @test map(frame, (Coord(↓, 1), Coord(:, 0), Trace(↑))) == (↓, :, :)
-    # coordinates move along the axis, and traces are constant along it
+    @test isnothing(distance(Collapsed(↓)))
+    # the sides of the face next to the positions, collapsed positions are never next to a wall
+    @test map(frame, (Coord(↓, 1), Coord(:, 0), Collapsed(↑))) == (↓, :, :)
+    # coordinates move along the axis, and collapsed positions are constant along it
     @test Coord(↑, -1 // 2) + 1 == Coord(↑, 1 // 2)
     @test Coord(:, 0) - 1 // 2 == Coord(:, -1 // 2)
-    @test Trace(↓) + 1 // 2 == Trace(↓)
+    @test Collapsed(↓) + 1 // 2 == Collapsed(↓)
     # offsets are multiples of 1//2
     @test_throws ArgumentError Coord(:, 1 // 3)
 end

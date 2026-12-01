@@ -11,9 +11,9 @@ Chmy.lower_rule(::ShiftedStencil, f::DTerm, (i, j)::NTuple{2, Position}) = f[i +
 struct DistanceStencil <: Operator end
 Chmy.lower_rule(::DistanceStencil, f::DTerm, i::Position) = Chmy.distance(i) * f[i]
 
-# a stencil reading the trace on the lower wall
-struct TraceStencil <: Operator end
-Chmy.lower_rule(::TraceStencil, f::DTerm, i::Position) = f[↓]
+# a stencil reading the lower wall
+struct WallStencil <: Operator end
+Chmy.lower_rule(::WallStencil, f::DTerm, i::Position) = f[↓]
 
 @testset "lifting" begin
     @scalars f g
@@ -72,8 +72,8 @@ end
     # the rules read the frames of the positions along the lifted axes
     @test lower_rule(Lifted(DistanceStencil(), 1), (f,), x) ==ᵤ (-1 // 2) * f[x...]
     @test lower_rule(Lifted(DistanceStencil(), 2), (f,), x) ==ᵤ (-1 // 2) * f[x...]
-    # traces in the rules are taken along the lifted axis
-    @test (@inferred lower_rule(Lifted(TraceStencil(), 2), (f,), x)) ==ᵤ f[(↓, 1 // 2), ↓, (:, 1 // 2)]
+    # collapsed positions in the rules are taken along the lifted axis
+    @test (@inferred lower_rule(Lifted(WallStencil(), 2), (f,), x)) ==ᵤ f[(↓, 1 // 2), ↓, (:, 1 // 2)]
     # the stencil collapses to the sample of the argument when the other sample is zero on the wall
     @scalars g
     h = override(f, Boundary => 0) * g

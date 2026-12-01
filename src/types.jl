@@ -70,22 +70,22 @@ function checkoffset(x)
 end
 
 """
-    Trace(element)
+    Collapsed(element)
 
-The position without a coordinate along an axis: the trace on the lower wall `↓` or the upper wall `↑`, or the value
+The position collapsed along an axis, without a coordinate: the lower wall `↓` or the upper wall `↑`, or the value
 independent of the axis `:`. Written `↓`, `↑` and `:` in samples.
 """
-struct Trace
+struct Collapsed
     element::Global
 end
 
 """
-The absolute position along an axis, a [`Coord`](@ref) or a [`Trace`](@ref).
+The absolute position along an axis, a [`Coord`](@ref) or a [`Collapsed`](@ref).
 """
-const Position = Union{Coord, Trace}
+const Position = Union{Coord, Collapsed}
 
 # a position as given by users: tuples `(frame, offset)` are coordinates, numbers are offsets from the origin, and the
-# elements of the axis are traces
+# elements of the axis are collapsed positions
 const PositionLike = Union{Global, Position, Offset, Tuple{Global, Offset}}
 
 # head of a Chmy expression
@@ -97,10 +97,11 @@ const PositionLike = Union{Global, Position, Offset, Tuple{Global, Offset}}
     Inds(Tuple{Vararg{Position}})
     # the output positions of a sampled expression, the child is the lowered scalar
     At(Tuple{Vararg{Position}})
-    # a tensor in component form, the children are the stored entries
+    # a tensor in component form, the children are the stored entries, and its index `k` takes the values `slots[k]`,
+    # the axes of the domain (ambient), or the axes along which the samples vary (intrinsic), see `Space`
     struct Pack
         rank::Int
-        dims::Int
+        slots::Tuple{Vararg{Tuple{Vararg{Int}}}}
         kind::TensorKind
     end
 end
@@ -186,6 +187,19 @@ end
 struct IdTensor <: Operator
     rank::Int
 end
+
+# the projection onto the tangent space of the samples, see `𝒫`
+struct TangentProjector <: Operator end
+
+# the index spaces of the tensors sampled at some positions: the axes of the domain `ambient`, and the axes `intrinsic`
+# along which the positions vary; they differ where the positions collapse axes, e.g. `(1, 2, 3)` and
+# `(1, 2)` on a bottom wall in 3D; fields, wall vectors and `𝒪` have ambient indices, derivatives and `ℐ` intrinsic
+# ones, and `𝒫` one of each
+struct Space
+    ambient::Tuple{Vararg{Int}}
+    intrinsic::Tuple{Vararg{Int}}
+end
+Space(dims::Integer) = Space(ntuple(identity, dims), ntuple(identity, dims))
 
 const 𝐧 = AnyNormal()
 const 𝐭 = AnyTangent()

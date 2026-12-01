@@ -18,10 +18,14 @@ function diagonal(f, dims, rank, state::Bool = true)::Bool
     return state
 end
 
+# `dims` is the number of values of every index, or a tuple of the numbers of values of each index
+slotsize(dims::Int, r) = dims
+slotsize(dims::Tuple, r) = dims[r]
+
 function visit_cartesian(f, inds, r, dims, state::Bool)::Bool
     state || return false
     iszero(r) && return f(inds, state)::Bool
-    for i in 1:dims
+    for i in 1:slotsize(dims, r)
         inds = @inbounds Base.setindex(inds, i, r)
         state = visit_cartesian(f, inds, r - 1, dims, state)
         state || return false

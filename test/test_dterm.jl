@@ -255,11 +255,11 @@ Random.seed!(1234) # deterministic tests
             @test (@inferred isuniform(expr)) == false
             @test (@inferred isuniform(DExpr(Inds((Coord(:, 1 // 2),)), (b,)))) == true
 
-            # coordinates are written as `(frame, offset)`, and traces as the elements of the axis
+            # coordinates are written as `(frame, offset)`, and collapsed positions as the elements of the axis
             @test (@inferred a[(:, 0), (↓, 1)]) ==ₛ expr
             @test indices(@inferred a[(↑, -1 // 2), Coord(:, 1)]) === (Coord(↑, -1 // 2), Coord(:, 1))
-            @test indices(@inferred a[↓, (:, 1 // 2)]) === (Trace(↓), Coord(:, 1 // 2))
-            @test indices(@inferred a[↓, :]) === (Trace(↓), Trace(:))
+            @test indices(@inferred a[↓, (:, 1 // 2)]) === (Collapsed(↓), Coord(:, 1 // 2))
+            @test indices(@inferred a[↓, :]) === (Collapsed(↓), Collapsed(:))
             @test (@inferred iscomp(v[1])) == true
             @test (@inferred isinds(v[1][(:, 1), (:, 2)])) == true
             @test a[↓, (:, 0)] !=ₛ a[(↓, 0), (:, 0)]
@@ -322,7 +322,7 @@ Random.seed!(1234) # deterministic tests
             @test (@inferred ispack(expr)) == true
             @test (@inferred ispack(v)) == false
 
-            @test (@inferred head(expr)) == Pack(1, 2, Kind.None())
+            @test (@inferred head(expr)) == Pack(1, ((1, 2),), Kind.None())
             @test isequal(entries(expr), (a, b))
             @test (@inferred tensorrank(expr)) == 1
             @test tensorkind(expr) == Kind.None()
@@ -336,13 +336,13 @@ Random.seed!(1234) # deterministic tests
 
             # indexing returns the stored entries, respecting the symmetry of the storage
             @test (@inferred expr[2]) ==ₛ b
-            sym = DExpr(Pack(2, 2, Kind.Sym()), (a, b, c))
+            sym = DExpr(Pack(2, ((1, 2), (1, 2)), Kind.Sym()), (a, b, c))
             @test sym[2, 1] ==ₛ b
-            alt = DExpr(Pack(2, 2, Kind.Alt()), (a,))
+            alt = DExpr(Pack(2, ((1, 2), (1, 2)), Kind.Alt()), (a,))
             @test alt[1, 2] ==ₛ a
             @test alt[2, 1] ==ₛ -a
             @test alt[1, 1] ==ₛ Literal(0)
-            diagonal = DExpr(Pack(2, 2, Kind.Diag()), (a, b))
+            diagonal = DExpr(Pack(2, ((1, 2), (1, 2)), Kind.Diag()), (a, b))
             @test diagonal[2, 2] ==ₛ b
             @test diagonal[1, 2] ==ₛ Literal(0)
             @test_throws ArgumentError expr[1, 1]

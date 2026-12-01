@@ -189,7 +189,7 @@ matches(e::EitherRegion, ξ::Rational) = matches(e.p, ξ) || matches(e.q, ξ)
 matches(b::BothRegions, ξ::Rational) = matches(b.p, ξ) && matches(b.q, ξ)
 matches(neg::NotRegion, ξ::Rational) = !matches(neg.p, ξ)
 
-# positions without a distance from the wall, e.g. traces, match no region
+# positions without a distance from the wall, e.g. collapsed positions, match no region
 matches(::RegionPattern, ::Nothing) = false
 
 const DefaultRegion = Ghost | Boundary
@@ -214,7 +214,7 @@ istangential(::Union{Colon, AnyNormal}) = false
 
 # the wall vectors in the data of rules, whose components are only known at the matched face, see `resolve_face`
 tensorrank(::Union{AnyNormal, AnyTangent}, args) = 1
-evaluate(v::Union{AnyNormal, AnyTangent}, args, dims) = pack(I -> makecomp(v(), I), Kind.None(), 1, dims)
+evaluate(v::Union{AnyNormal, AnyTangent}, args, space::Space) = pack(I -> makecomp(v(), I), Kind.None(), 1, space.ambient)
 
 printop(io, ::AnyNormal, args) = print(io, '𝐧')
 function printop(io, t::AnyTangent, args)
@@ -423,8 +423,9 @@ function lower_rule(s::OverrideSample, args::Tuple, x::Tuple)
     rule = args[1 + i]
     pred = s.component.override.predicates[i]
     axes = signed_axes(m)
-    matched = (; axes, tangents = tangentcomps(pred, comps), dims = length(x))
-    data = map(g -> slicedata(resolve_face(g, matched), pred, comps, axes), arguments(rule))
+    matched = (; axes, tangents = tangentcomps(pred, comps), sample = x)
+    space = dataspace(operation(rule), x, axes)
+    data = map(g -> slicedata(resolve_face(g, matched), space, pred, comps, axes), arguments(rule))
     # rules are written in the frame of the outward normal
     oriented(t) = orient(t, comps, axes)
     return oriented(boundary_rule(operation(rule), oriented(rest), data, m))[x...]
@@ -434,14 +435,29 @@ end
 orient(x, comps, signed_axes) = isodd(count(c -> -c ∈ signed_axes, comps)) ? -x : x
 
 # scalar data apply to every component, while tensor data are given in the global frame and their free components are
-# taken in the frame of the outward normal
-function slicedata(g::DTerm, pred, comps, signed_axes)
+# taken in the frame of the outward normal, from the data in component form where the rule reads them
+function slicedata(g::DTerm, space, pred, comps, signed_axes)
     tensorrank(g) == 0 && return g
     free = freecomps(pred, comps)
-    return orient(g[free...], free, signed_axes)
+    return orient(components(g, space)[free...], free, signed_axes)
 end
 
-unitvector(a, s, dims) = pack([i == a ? s : 0 for i in 1:dims])
+# the index spaces where a rule reads its data, by default at the overridden sample `x`
+dataspace(rule, x, signed_axes) = Space(x)
+
+# the unit vector `s eₐ`, an ambient vector
+struct UnitVector <: Operator
+    axis::Int
+    sign::Int
+end
+
+unitvector(a, s) = UnitVector(a, s)()
+
+tensorrank(::UnitVector, args) = 1
+checkranks(::UnitVector, ::Tuple{}) = nothing
+component(e::UnitVector, args, (i,)) = i == e.axis ? Literal(e.sign) : ZERO
+slotaxes(::UnitVector, args, space::Space) = (space.ambient,)
+printop(io, e::UnitVector, args) = (e.sign < 0 && print(io, '-'); print(io, 'e'); print_subscript(io, e.axis))
 
 # the data of a rule with the wall vectors and the boundary data resolved at the matched face
 resolve_face(term::DTerm, face) = iscall(term) ? resolve_face(operation(term), term, face) : walkargs(x -> resolve_face(x, face), term)
@@ -459,15 +475,37 @@ end
 
 function resolve_face(::AnyNormal, term, face)
     a = wallaxis(face.axes)
-    return unitvector(abs(a), sign(a), face.dims)
+    return unitvector(abs(a), sign(a))
 end
 
 function resolve_face(t::AnyTangent, term, face)
     t.slot <= length(face.tangents) ||
         throw(ArgumentError(lazy"the tangent $(t.slot) requires as many tangential indices, got $(length(face.tangents))"))
     # tangential axes are never mirrored, so the tangent is the same in the global and the local frame
-    return unitvector(face.tangents[t.slot], 1, face.dims)
+    return unitvector(face.tangents[t.slot], 1)
 end
+
+# outside the data of rules, `𝐧` is the outward normal of the only wall collapsed by the positions `x`, e.g. the bed
+# for a film on it, where the axes along a sample of the film edge are coordinates
+function wall_normal(x::Tuple)
+    directions = map(walldirection, x)
+    count(!iszero, directions) == 1 || throw(ArgumentError(LazyString("the normal `𝐧` is only defined in the data of override rules, or at samples on exactly one wall, got ", x)))
+    a = findfirst(!iszero, directions)
+    return unitvector(a, directions[a])
+end
+
+# the outward direction of the wall a position is collapsed to, and zero off the walls
+walldirection(::Coord) = 0
+walldirection(c::Collapsed) = outward(c.element)
+
+# the components of the normal outside the data of rules
+sample_component(::AnyNormal, term, I, x) = component(wall_normal(x), I)
+
+# the normals of a term read at the positions `x`, except in nested overrides, whose rules resolve their own normals
+resolve_normals(term::DTerm, x) = iscall(term) ? resolve_normals(operation(term), term, x) : walkargs(t -> resolve_normals(t, x), term)
+resolve_normals(::Operator, term, x) = walkargs(t -> resolve_normals(t, x), term)
+resolve_normals(::AnyOverride, term, x) = term
+resolve_normals(::AnyNormal, term, x) = wall_normal(x)
 
 # boundary data
 
@@ -478,7 +516,7 @@ end
 """
     𝒷(g; span = false)
 
-The boundary data `g` at the face matched by an override: `g` is sampled at the traces of the walls of the face, e.g.
+The boundary data `g` at the face matched by an override: `g` is sampled on the walls of the face, e.g.
 `g[↓, 1//2]` by the left wall, at the position of the overridden sample along the other axes, or independently of
 them with `span = true`, e.g. `g[↓, :]`, a single value for the left wall. Can only appear in the data of override
 rules.
@@ -492,6 +530,12 @@ print_opname(io, ::OnFace) = print(io, '𝒷')
 # the boundary data of a tensor are the boundary data of its components
 component(b::OnFace, args, I) = componentwise(b, args, I)
 
+# constants are the same on every face
+evaluate(::OnFace, (t,)::Tuple{DTerm}) = isconstant(t) ? t : nothing
+
+# the data are expanded once resolved at the matched face
+expandcall(::OnFace, t, space) = t
+
 function lower_rule(::OnFace, args::Tuple, x::Tuple)
     throw(ArgumentError("boundary data `𝒷` can only appear in the data of override rules"))
 end
@@ -500,11 +544,11 @@ end
 # `:` with `span`
 function resolve_face(b::OnFace, term, face)
     data = resolve_face(only(arguments(term)), face)
-    for a in 1:face.dims
+    for a in eachindex(face.sample)
         k = findfirst(s -> abs(s) == a, face.axes)
         if !isnothing(k)
-            data = Project(face.axes[k] > 0 ? Upper() : Lower(), a)(data)
-        elseif b.span
+            data = Project(sideof(face.axes[k]), a)(data)
+        elseif b.span && isvarying(face.sample[a])
             data = Project(:, a)(data)
         end
     end
@@ -521,6 +565,9 @@ abstract type BoundaryRule <: Operator end
 
 # the data of rules may be tensors
 checkranks(::BoundaryRule, ::Tuple{Vararg{DTerm}}) = nothing
+
+# the data are expanded where the rule samples them, e.g. on the wall
+expandcall(::BoundaryRule, t, space) = t
 
 """
     boundary_rule(rule, u, data, match)
@@ -593,6 +640,12 @@ function checkranks(w::WallData, args::Tuple{Vararg{DTerm}})
     return
 end
 
+# the data of wall rules are read on the walls of the face
+function dataspace(::WallData, x, signed_axes)
+    space = Space(x)
+    return Space(space.ambient, filter(a -> all(s -> abs(s) != a, signed_axes), space.intrinsic))
+end
+
 function boundary_rule(w::WallData, u, (g, coeffs...), match)
     a, ξ = wallaxis(signed_axes(match)), only(signed_distances(match))
     ξ >= 0 || throw(ArgumentError(lazy"wall data can only be imposed on the wall or in the ghost region, got ξ = $ξ"))
@@ -600,9 +653,11 @@ function boundary_rule(w::WallData, u, (g, coeffs...), match)
     s = sign(a)
     start = iszero(ξ) ? 1 : 2ξ
     nodes = (-s * (start + k) for k in 0:(w.npoints - 1))
-    # the derivatives along the outward normal are the derivatives along the axis times `sᵏ`
-    along = ntuple(k -> s^(k - 1) * coeffs[k], length(coeffs))
-    return Lifted(Extrapolate(-s * ξ, nodes), abs(a))(u, g, along...)
+    # the data are fields on the wall, and the derivatives along the outward normal are the derivatives along the axis
+    # times `sᵏ`
+    atwall = Project(sideof(s), abs(a))
+    along = ntuple(k -> s^(k - 1) * atwall(coeffs[k]), length(coeffs))
+    return Lifted(Extrapolate(-s * ξ, nodes), abs(a))(u, atwall(g), along...)
 end
 
 # the user interface

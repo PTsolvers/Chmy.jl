@@ -14,15 +14,15 @@ using Chmy: OverrideComponent, OverrideSample, candidates, match
     # and the component must match the tensor pattern
     @test isnothing(match(WallPredicate(LeftWall, Ghost, (𝐧,)), (↓, :), (2,), x))
     @test match(WallPredicate(LeftWall, Ghost, (𝐧,)), (↓, :), (1,), x) == FaceMatch((-1,), (1 // 2,))
-    # traces have no distance from the wall
-    @test isnothing(match(WallPredicate(LeftWall, Ghost | Boundary, ()), (↓, :), (), (Trace(↓), Coord(:, 0))))
+    # collapsed positions have no distance from the wall
+    @test isnothing(match(WallPredicate(LeftWall, Ghost | Boundary, ()), (↓, :), (), (Collapsed(↓), Coord(:, 0))))
     # a face predicate matches the region on every wall of the face
     m = match(FacePredicate(AnyCorner, Ghost | Boundary), (↓, ↓), (), x)
     @test m == FaceMatch((-1, -2), (1 // 2, 0 // 1))
     @test signed_axes(m) == (-1, -2)
     @test signed_distances(m) == (1 // 2, 0 // 1)
     @test isnothing(match(FacePredicate(AnyCorner, Ghost), (↓, ↓), (), x))
-    @test isnothing(match(FacePredicate(AnyCorner, Ghost | Boundary), (↓, ↓), (), (Trace(↓), Coord(↓, 0))))
+    @test isnothing(match(FacePredicate(AnyCorner, Ghost | Boundary), (↓, ↓), (), (Collapsed(↓), Coord(↓, 0))))
     @test match(FacePredicate(LeftWall, Ghost), (↓, :), (), x) == FaceMatch((-1,), (1 // 2,))
 end
 
@@ -35,9 +35,9 @@ end
     @test candidates((corners, walls), (), x) == (1 => corner, 2 => wall1, 2 => wall2)
     # a later predicate of the same face is shadowed
     @test candidates((walls, WallPredicate(LeftWall, Boundary, ())), (), x) == (1 => wall1, 1 => wall2)
-    # no faces next to coordinates relative to the grid point, or to traces
+    # no faces next to coordinates relative to the grid point, or to collapsed positions
     @test candidates((walls,), (), (Coord(:, 0), Coord(:, 0))) == ()
-    @test candidates((walls,), (), (Trace(↓), Trace(↑))) == ()
+    @test candidates((walls,), (), (Collapsed(↓), Collapsed(↑))) == ()
 end
 
 @testset "override" begin
@@ -48,7 +48,7 @@ end
         # in the interior, or outside the region
         @test (@inferred override(u, LeftWall => Add(p))[(:, 0), (:, 0)]) ==ᵤ u[(:, 0), (:, 0)]
         @test override(u, (LeftWall, Boundary) => Add(p))[(↓, 1), (:, 0)] ==ᵤ u[(↓, 1), (:, 0)]
-        # and at traces, which have no distance from the wall
+        # and at collapsed positions, which have no distance from the wall
         @test override(u, (LeftWall, Boundary) => Add(p))[↓, (:, 0)] ==ᵤ u[↓, (:, 0)]
     end
 
@@ -193,12 +193,15 @@ end
     end
 
     @testset "rank 2" begin
-        # vector data are indexed by the free indices
+        # vector data are indexed by the free indices, and are fields of the wall
         σ̄ = override(σ, (Ghost, (𝐧, :)) => WallValue(t))
-        @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ᵤ 2 * t[1][(:, 1 // 2), (↑, 0)] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
-        @test σ̄[2, 1][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2 * t[1][(:, 1 // 2), (↓, 0)] - σ[2, 1][(:, 1 // 2), (↓, 1 // 2)]
+        @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ᵤ 2 * t[1][(:, 1 // 2), ↑] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
+        @test σ̄[2, 1][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2 * t[1][(:, 1 // 2), ↓] - σ[2, 1][(:, 1 // 2), (↓, 1 // 2)]
         # two indices along the normal keep the sign, while the vector data are global and change sign along the normal
-        @test σ̄[2, 2][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2 * t[2][(:, 1 // 2), (↓, 0)] - σ[2, 2][(:, 1 // 2), (↓, 1 // 2)]
+        @test σ̄[2, 2][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2 * t[2][(:, 1 // 2), ↓] - σ[2, 2][(:, 1 // 2), (↓, 1 // 2)]
+        # the traces of fields of the domain
+        σ̄ = override(σ, (Ghost, (𝐧, :)) => WallValue(trace(t)))
+        @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ᵤ 2 * t[1][(:, 1 // 2), (↑, 0)] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
         @test σ̄[1, 2][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ σ[1, 2][(:, 1 // 2), (↓, -1 // 2)]
     end
 
@@ -222,16 +225,18 @@ end
         @uniform @vectors W
         @vectors v
         # the normal points outwards, so the normal component of a global vector is the same at both walls
-        V̄ = override(V, (Boundary, 𝐧) => WallValue(W ⋅ 𝐧))
+        V̄ = override(V, (Boundary, 𝐧) => WallValue(trace(W ⋅ 𝐧)))
         @test V̄[2][x...] ==ᵤ W[2]
         @test V̄[2][y...] ==ᵤ W[2]
+        # the normal and the fields are ambient vectors on the wall
+        @test override(V, (Boundary, 𝐧) => WallValue(W ⋅ 𝐧))[2][x...] ==ᵤ W[2]
         # a global vector along the normal
         V̄ = override(V, Boundary => WallValue(g * 𝐧))
         @test V̄[2][x...] ==ᵤ -g
         @test V̄[2][y...] ==ᵤ g
         @test V̄[1][x...] ==ᵤ Literal(0)
         # partial slip, the tangential traction is proportional to the tangential velocity
-        σ̄ = override(σ, (Ghost, (𝐧, 𝐭)) => WallValue(β * (v ⋅ 𝐭)))
+        σ̄ = override(σ, (Ghost, (𝐧, 𝐭)) => WallValue(β * (trace(v) ⋅ 𝐭)))
         @test σ̄[2, 1][(:, 1 // 2), (↓, -1 // 2)] ==ᵤ -2β * v[1][(:, 1 // 2), (↓, 0)] - σ[2, 1][(:, 1 // 2), (↓, 1 // 2)]
         @test σ̄[2, 1][(:, 1 // 2), (↑, 1 // 2)] ==ᵤ 2β * v[1][(:, 1 // 2), (↑, 0)] - σ[2, 1][(:, 1 // 2), (↑, -1 // 2)]
         @test σ̄[1, 2][(↓, -1 // 2), (:, 1 // 2)] ==ᵤ -2β * v[2][(↓, 0), (:, 1 // 2)] - σ[1, 2][(↓, 1 // 2), (:, 1 // 2)]
@@ -241,7 +246,7 @@ end
         @test V̄[1][x...] ==ᵤ v[1][x...]
         @test V̄[2][x...] ==ᵤ Literal(0)
         # every tangential component has its own tangent, the bottom wall is normal to the last axis
-        σ̄ = override(σ, (BottomWall, Ghost, (𝐧, 𝐭)) => WallValue(β * (v ⋅ 𝐭)))
+        σ̄ = override(σ, (BottomWall, Ghost, (𝐧, 𝐭)) => WallValue(β * (trace(v) ⋅ 𝐭)))
         for c in (1, 2)
             @test σ̄[3, c][(:, 1 // 2), (:, 1 // 2), (↓, -1 // 2)] ==ᵤ
                 -2β * v[c][(:, 1 // 2), (:, 1 // 2), (↓, 0)] - σ[3, c][(:, 1 // 2), (:, 1 // 2), (↓, 1 // 2)]
@@ -270,7 +275,7 @@ end
     @vectors V W
     @uniform @scalars a
     D = StaggeredCentralDifference()
-    # boundary data are sampled at the trace of the wall, and along the wall at the sample
+    # boundary data are sampled on the wall, and along the wall at the sample
     @test override(u, LeftWall => WallValue(𝒷(g)))[(↓, -1 // 2), (:, 1 // 2)] ==ᵤ 2g[↓, (:, 1 // 2)] - u[(↓, 1 // 2), (:, 1 // 2)]
     @test override(u, RightWall => WallValue(𝒷(g)))[(↑, 1 // 2), (:, 0)] ==ᵤ 2g[↑, (:, 0)] - u[(↑, -1 // 2), (:, 0)]
     @test override(u, LeftWall => WallValue(𝒷(g)))[(↓, -1 // 2)] ==ᵤ 2g[↓] - u[(↓, 1 // 2)]
@@ -284,7 +289,7 @@ end
     w = ((↓, 0), (:, 0))
     @test override(u, (LeftWall, Boundary) => 𝒷(g) * v)[w...] ==ᵤ g[↓, (:, 0)] * v[w...]
     @test override(u, (LeftWall, Boundary) => D[2](𝒷(g)))[(↓, 0), (:, 1 // 2)] ==ᵤ g[↓, (:, 1)] - g[↓, (:, 0)]
-    # expressions of boundary data are traces as a whole, constant along the normal
+    # expressions of boundary data are projected as a whole, constant along the normal
     @test override(u, (LeftWall, Boundary) => 𝒷(2g))[w...] ==ᵤ 2g[↓, (:, 0)]
     @test override(u, (LeftWall, Boundary) => 𝒷(D[2](g)))[(↓, 0), (:, 1 // 2)] ==ᵤ g[↓, (:, 1)] - g[↓, (:, 0)]
     @test override(u, (LeftWall, Boundary) => 𝒷(D[1](g)))[(↓, 0), (:, 1 // 2)] ==ᵤ Literal(0)

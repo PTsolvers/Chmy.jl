@@ -1,6 +1,6 @@
 function Base.show(io::IO, ::MIME"text/plain", v::DTerm)
     return @match v begin
-        DExpr(Pack(rank, dims, kind), _) => print_pack_table(io, v, rank, dims, kind)
+        DExpr(Pack(rank, slots, kind), _) => print_pack_table(io, v, rank, slots, kind)
         DExpr(At(positions), _) => print_sampled(io, positions, v)
         DExpr(_, _) || AddMul(_, _, _) => print(io, "Expression:\n ", v)
         _ => print(io, v)
@@ -19,7 +19,7 @@ function Base.show(io::IO, v::DTerm)
         DExpr(Inds(positions), (arg,)) => print_indexed(io, arg, positions)
         # the samples inside a sampled expression carry their positions
         DExpr(At(_), (arg,)) => print(io, arg)
-        DExpr(Pack(_, dims, _), _) => print_pack(io, v, dims, ())
+        DExpr(Pack(_, slots, _), _) => print_pack(io, v, slots, ())
         AddMul(_, _, _) => print(io, callform(v))
     end
 end
@@ -31,12 +31,12 @@ function print_sampled(io, positions, v)
 end
 
 # nested lists of all components, the outer list runs over the first index
-function print_pack(io, t, dims, I)
+function print_pack(io, t, slots, I)
     length(I) == tensorrank(t) && return print(io, t[I...])
     print(io, '[')
-    for i in 1:dims
-        i > 1 && print(io, ", ")
-        print_pack(io, t, dims, (I..., i))
+    for (k, i) in enumerate(slots[length(I) + 1])
+        k > 1 && print(io, ", ")
+        print_pack(io, t, slots, (I..., i))
     end
     return print(io, ']')
 end
@@ -133,6 +133,7 @@ end
 
 printop(io, ::ZeroTensor, args) = print(io, '𝒪')
 printop(io, ::IdTensor, args) = print(io, 'ℐ')
+printop(io, ::TangentProjector, args) = print(io, '𝒫')
 
 """
     printprec(op, args)
@@ -234,10 +235,14 @@ Base.show(io::IO, l::Located) = print_indexed(io, l.term, map(LocationName, l.lo
 Base.show(io::IO, c::Coord) = print_coord(io, c.frame, c.offset)
 print_coord(io, frame, offset) = print(io, '(', LocationName(frame), ", ", stencil_constant(offset), ')')
 print_coord(io, ::Colon, offset) = print(io, stencil_constant(offset))
-Base.show(io::IO, t::Trace) = show(io, LocationName(t.element))
+Base.show(io::IO, t::Collapsed) = show(io, LocationName(t.element))
 
-function print_pack_table(io, t, rank, dims, kind)
-    print(io, dims, "-D ")
+function print_pack_table(io, t, rank, slots, kind)
+    if allequal(slots)
+        print(io, length(first(slots)), "-D ")
+    else
+        print(io, join(map(length, slots), "×"), " ")
+    end
     if kind == Kind.Sym()
         print(io, "symmetric ")
     elseif kind == Kind.Alt()
@@ -246,7 +251,7 @@ function print_pack_table(io, t, rank, dims, kind)
         print(io, "diagonal ")
     end
     print(io, "tensor components:")
-    foreach_component(kind, dims, rank) do I
+    foreach_component(kind, slots) do I
         print(io, "\n ")
         print_list(io, '[', I, ']')
         print(io, " => ", t[I...])
@@ -324,9 +329,9 @@ const AXIS_LABELS = ('𝑖', '𝑗', '𝑘')
 # the offset in half steps of the sample position `p` in the frame of the output position `x` along an axis, or
 # `nothing` if the sample cannot be placed relative to the output position
 halfsteps(p::Coord, x::Coord) = p.frame === x.frame ? Int(2 * p.offset) : nothing
-halfsteps(p::Trace, x::Coord) = wall_halfsteps(p.element, x.frame)
-halfsteps(p::Trace, x::Trace) = p.element === x.element ? 0 : nothing
-halfsteps(::Coord, ::Trace) = nothing
+halfsteps(p::Collapsed, x::Coord) = wall_halfsteps(p.element, x.frame)
+halfsteps(p::Collapsed, x::Collapsed) = p.element === x.element ? 0 : nothing
+halfsteps(::Coord, ::Collapsed) = nothing
 
 # a wall is the origin of its frame
 wall_halfsteps(::S, ::S) where {S <: Side} = 0

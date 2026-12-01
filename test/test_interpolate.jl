@@ -35,8 +35,8 @@ using Chmy
         # nodes with zero weights are not sampled
         @test (@inferred lower_rule(Interpolate((-1, 0, 1, 2)), f, i)) ==ₛ f[(:, 0)]
         @test (@inferred lower_rule(Interpolate(1, (-1 // 2, 1 // 2, 3 // 2)), f, i)) ==ₛ f[(:, 1 // 2)] - f[(:, -1 // 2)]
-        # at traces, which are constant along the axis
-        @test (@inferred lower_rule(Interpolate((-1 // 2, 1 // 2)), f, Trace(↑))) ==ₛ f[↑]
+        # at collapsed positions, which are constant along the axis
+        @test (@inferred lower_rule(Interpolate((-1 // 2, 1 // 2)), f, Collapsed(↑))) ==ₛ f[↑]
     end
 
     @testset "extrapolation" begin
@@ -62,9 +62,9 @@ using Chmy
 
     @testset "interpolation from a location" begin
         avg(a, b) = (1 // 2) * (a + b)
-        # the argument itself at the location, and at traces, which are constant along the axis
+        # the argument itself at the location, and at collapsed positions, which are constant along the axis
         @test (@inferred lower_rule(InterpolateFrom(𝓅), f, Coord(↓, 1))) ==ₛ f[(↓, 1)]
-        @test (@inferred lower_rule(InterpolateFrom(𝓈), f, Trace(↓))) ==ₛ f[↓]
+        @test (@inferred lower_rule(InterpolateFrom(𝓈), f, Collapsed(↓))) ==ₛ f[↓]
         # elsewhere, the polynomial on the nearest positions at the location
         @test (@inferred lower_rule(InterpolateFrom(𝓅), f, Coord(:, 1 // 2))) ==ₛ avg(f[(:, 1)], f[(:, 0)])
         @test lower_rule(InterpolateFrom(𝓈; order = 4), f, Coord(:, 0)) ==ₛ
