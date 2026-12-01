@@ -11,7 +11,8 @@ stages:
 # needs FI_PROVIDER=tcp instead of the cxi set by the uenv view). The multi-rank jobs use the cray-mpich of the uenv through the
 # preferences in ci/beverin_mpi_prefs (stacked on the load path), run the test files and the perf example as job steps (srun) and
 # enable ROCm-aware MPI (MPICH_GPU_SUPPORT_ENABLED=1 with HSA_ENABLE_IPC_MODE_LEGACY=1; needs the exportable memory pools of
-# AMDGPU.jl >= 2.11). No per-task GPU binding: Chmy picks the device of each rank by its node-local rank.
+# AMDGPU.jl >= 2.11). No per-task GPU binding: Chmy picks the device of each rank by its node-local rank. All jobs use the ROCm of
+# the uenv through the preferences in ci/beverin_rocm_prefs (stacked on the load path; AMDGPU.jl >= 2.12 uses its own ROCm otherwise).
 .mi250:
   extends: .baremetal-runner-beverin-mi200 # partition mi200 = MI250X
   variables:
@@ -19,13 +20,12 @@ stages:
     SLURM_TIMELIMIT: '00:45:00'
     UENV: '56ebb909a6164680'                         # prgenv-gnu/7.2.3 (ROCm 7.2.3, cray-mpich 9.1.0)
     JULIA: '/users/lraess/julia_amd/julia_amd-1.13'  # same Julia version as on GH200
-    JULIA_AMDGPU_DISABLE_ARTIFACTS: '1'              # ROCm of the uenv
     JULIA_AMDGPU_CORE_MUST_LOAD: '1'
     JULIA_AMDGPU_HIP_MUST_LOAD: '1'
     JULIA_NUM_THREADS: '4'
   before_script:
     - mkdir -p $CI_PROJECT_DIR/.tmp
-    - export TMPDIR=$CI_PROJECT_DIR/.tmp CHMY_CI_DEPOT=$SCRATCH/.julia-chmy-ci-beverin
+    - export TMPDIR=$CI_PROJECT_DIR/.tmp CHMY_CI_DEPOT=$SCRATCH/.julia-chmy-ci-beverin JULIA_LOAD_PATH=:$CI_PROJECT_DIR/ci/beverin_rocm_prefs
 
 mi250 - 1 rank:
   extends: .mi250
@@ -43,7 +43,7 @@ mi250 - 1 rank:
   before_script:
     - mkdir -p $CI_PROJECT_DIR/.tmp
     - export TMPDIR=$CI_PROJECT_DIR/.tmp CHMY_CI_DEPOT=$SCRATCH/.julia-chmy-ci-beverin
-    - export DEPOT=$CI_PROJECT_DIR/.julia:$CHMY_CI_DEPOT JULIA_LOAD_PATH=:$CI_PROJECT_DIR/ci/beverin_mpi_prefs
+    - export DEPOT=$CI_PROJECT_DIR/.julia:$CHMY_CI_DEPOT JULIA_LOAD_PATH=:$CI_PROJECT_DIR/ci/beverin_mpi_prefs:$CI_PROJECT_DIR/ci/beverin_rocm_prefs
     # AMDGPU into the project (as CUDA on GH200), compiled once before the ranks start
     - uenv run $UENV --view=default -- env JULIA_DEPOT_PATH=$DEPOT JULIA_PKG_PRECOMPILE_AUTO=0 $JULIA --project --startup-file=no -e 'using Pkg; Pkg.instantiate(); Pkg.add("AMDGPU")'
     - uenv run $UENV --view=default -- env JULIA_DEPOT_PATH=$DEPOT $JULIA --project --startup-file=no -e 'using Pkg; Pkg.precompile()'
