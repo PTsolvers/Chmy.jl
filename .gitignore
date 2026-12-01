@@ -6,8 +6,9 @@ node_modules
 
 Manifest.toml
 LocalPreferences.toml
-# except the MPI preferences of the beverin CI jobs
+# except the MPI and ROCm preferences of the beverin CI jobs
 !ci/beverin_mpi_prefs/LocalPreferences.toml
+!ci/beverin_rocm_prefs/LocalPreferences.toml
 
 .DS_Store
 .vscode
