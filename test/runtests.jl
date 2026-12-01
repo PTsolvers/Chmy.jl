@@ -87,9 +87,10 @@ _, nranks   = parse_flag(ARGS, "--mpi"; default=[0], type=Int)
 
 for backend in backends
     if backend != "CPU"
-        # preferences only apply to direct deps of the test env, so add CUDA_Runtime_jll explicitly
-        # to honour a preset local CUDA toolkit (e.g. CSCS uenv), as in a regular `--project` run
-        pkgs = backend == "CUDA" ? ["CUDA", "CUDA_Runtime_jll"] : [backend]
+        # preferences only apply to direct deps of the test env, so add CUDA_Runtime_jll (ROCm_Runtime) explicitly
+        # to honour a preset local CUDA toolkit (ROCm), e.g. of a CSCS uenv, as in a regular `--project` run
+        pkgs = backend == "CUDA"   ? ["CUDA", "CUDA_Runtime_jll"] :
+               backend == "AMDGPU" ? ["AMDGPU", "ROCm_Runtime"] : [backend]
         # skip auto-precompilation: on Julia 1.13.2 it fails with "Unknown package" when the add
         # changes indirect deps (JuliaLang/Pkg.jl#4866); test files precompile on load anyway
         withenv("JULIA_PKG_PRECOMPILE_AUTO" => "0") do
