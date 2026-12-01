@@ -3,7 +3,10 @@ abstract type DifferentialOperator <: Operator end
 """
     Gradient(op)
 
-Gradient differential operator.
+Gradient differential operator, with the derivative `op` along each axis. The gradient prepends an index along the
+axes where the samples vary, e.g. the two axes of a wall in 3D, see [`components`](@ref). Derivatives and indices are
+those of the reference space, the index space of the grid: on a mapped grid with the coordinates `X`, the frame of the
+samples is `J = grad(trace(X))` and the metric `J ⋅ J'`.
 """
 struct Gradient{Op} <: DifferentialOperator
     op::Op
@@ -12,7 +15,9 @@ end
 """
     Divergence(op)
 
-Divergence differential operator.
+Divergence differential operator, with the derivative `op` along each axis. It contracts the first index of its
+argument, which must run along the axes where the samples vary, e.g. `divg(𝒫 ⋅ v)` for a vector of the domain `v` on
+a wall, see [`𝒫`](@ref).
 """
 struct Divergence{Op} <: DifferentialOperator
     op::Op
@@ -21,7 +26,7 @@ end
 """
     Curl(op)
 
-Curl differential operator.
+Curl differential operator, with the derivative `op` along each axis, for vectors of 3D samples.
 """
 struct Curl{Op} <: DifferentialOperator
     op::Op

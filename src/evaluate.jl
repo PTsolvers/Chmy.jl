@@ -69,10 +69,11 @@ evaluate(op::ZeroTensor, args) = iszero(op.rank) ? ZERO : nothing
 evaluate(op::IdTensor, args) = iszero(op.rank) ? ONE : nothing
 component(::ZeroTensor, args, I) = ZERO
 component(::IdTensor, args, I) = allequal(I) ? ONE : ZERO
-# the identity of the tangent space, e.g. the identity of a wall has the trace `n - 1`, and the zero tensor of the
-# domain, so that it is the data of rules for every component, e.g. a zero traction
+# the zero and identity tensors of the domain, like the fields, so that the zero is the data of rules for every
+# component, e.g. a zero traction, and `inv(A) ⋅ A` is the identity of a field `A`; the identity of the tangent space
+# is `𝒫 ⋅ 𝒫'`
 evaluate(op::ZeroTensor, args, space::Space) = literal_pack(ZERO, space.ambient, op.rank)
-evaluate(op::IdTensor, args, space::Space) = literal_pack(ONE, space.intrinsic, op.rank)
+evaluate(op::IdTensor, args, space::Space) = literal_pack(ONE, space.ambient, op.rank)
 
 # the projection onto the tangent space, whose first index is intrinsic and the second ambient, so that `𝒫 ⋅ v` is the
 # tangential part of an ambient vector, and `𝒫' ⋅ w` the ambient vector of a tangent vector

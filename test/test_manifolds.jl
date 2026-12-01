@@ -12,10 +12,13 @@ using Chmy
     inner = ((:, 1 // 2), (:, 1 // 2), (↓, 1 // 2))
 
     @testset "index spaces" begin
-        # the identity and derivatives take the axes of the wall, fields and their traces those of the domain
-        @test tr(ℐ(2))[wall...] ==ᵤ Literal(2)
+        # derivatives take the axes of the wall, and fields, the identity and traces those of the domain; the identity
+        # of the wall is `𝒫 ⋅ 𝒫'`
+        @test tr(ℐ(2))[wall...] ==ᵤ Literal(3)
         @test tr(trace(ℐ(2)))[wall...] ==ᵤ Literal(3)
         @test tr(𝒫 ⋅ 𝒫')[wall...] ==ᵤ Literal(2)
+        @tensors 2 A
+        @test tr(inv(A) ⋅ A)[wall...] ==ᵤ Literal(3)
         @test tr(ℐ(2))[1 // 2, 1 // 2, 1 // 2] ==ᵤ Literal(3)
         # the projection selects the tangential components
         @test divg(𝒫 ⋅ v)[wall...] ==ᵤ v[1][1, 1 // 2, ↓] - v[1][0, 1 // 2, ↓] + v[2][1 // 2, 1, ↓] - v[2][1 // 2, 0, ↓]
@@ -23,6 +26,10 @@ using Chmy
         @test_throws DimensionMismatch divg(v)[wall...]
         @test_throws DimensionMismatch divg(grad(h) + ρg)[wall...]
         @test_throws DimensionMismatch det(grad(v))[wall...]
+        # fields of the wall have no derivative across it, also when the component is chosen explicitly
+        @test_throws ArgumentError d[3](h)[wall...]
+        @test_throws ArgumentError (grad(h) + ρg)[3][wall...]
+        @test trace(d[3](h))[wall...] ==ᵤ h[1 // 2, 1 // 2, (↓, 1 // 2)] - h[1 // 2, 1 // 2, (↓, -1 // 2)]
         # a film on the bottom wall in 2D, with gravity along the wall
         @test divg(h * (grad(h) - 𝒫 ⋅ ρg))[1 // 2, ↓] ==ᵤ
             h[1, ↓] * (h[3 // 2, ↓] - h[1 // 2, ↓] - ρg[1]) - h[0, ↓] * (h[1 // 2, ↓] - h[-1 // 2, ↓] - ρg[1])

@@ -292,7 +292,7 @@ end
     # expressions of boundary data are projected as a whole, constant along the normal
     @test override(u, (LeftWall, Boundary) => 𝒷(2g))[w...] ==ᵤ 2g[↓, (:, 0)]
     @test override(u, (LeftWall, Boundary) => 𝒷(D[2](g)))[(↓, 0), (:, 1 // 2)] ==ᵤ g[↓, (:, 1)] - g[↓, (:, 0)]
-    @test override(u, (LeftWall, Boundary) => 𝒷(D[1](g)))[(↓, 0), (:, 1 // 2)] ==ᵤ Literal(0)
+    @test_throws ArgumentError override(u, (LeftWall, Boundary) => 𝒷(D[1](g)))[(↓, 0), (:, 1 // 2)]
     # tensor data, and uniform data
     V̄ = override(V, (LeftWall, Boundary) => 𝒷(W))
     @test V̄[1][w...] ==ᵤ W[1][↓, (:, 0)]

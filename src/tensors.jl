@@ -105,7 +105,8 @@ asterm(v::Union{AnyNormal, AnyTangent}) = v()
 
 The projection onto the tangent space of the samples, a tensor of rank 2 whose first index runs along the axes where
 the samples vary and the second along all axes: `𝒫 ⋅ v` is the tangential part of a vector of the domain `v`, and
-`𝒫' ⋅ w` the vector of the domain of a tangent vector `w`. In the domain, it is `ℐ(2)`.
+`𝒫' ⋅ w` the vector of the domain of a tangent vector `w`. `𝒫 ⋅ 𝒫'` is the identity of the tangent space, and in
+the domain `𝒫` is `ℐ(2)`.
 """
 const 𝒫 = TangentProjector()()
 

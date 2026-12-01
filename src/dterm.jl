@@ -82,14 +82,17 @@ end
 """
     𝒪(rank)
 
-Construct symbolic zero tensor of rank `rank`, which is the literal zero for rank zero.
+Construct symbolic zero tensor of rank `rank`, which is the literal zero for rank zero. Its indices run along every
+axis of the domain, as those of fields.
 """
 𝒪(rank::Integer) = ZeroTensor(rank)()
 
 """
     ℐ(rank)
 
-Construct symbolic identity tensor of rank `rank`, which is the literal one for rank zero.
+Construct symbolic identity tensor of rank `rank`, which is the literal one for rank zero. Its indices run along
+every axis of the domain, as those of fields; the identity of the tangent space of a wall is `𝒫 ⋅ 𝒫'`, see
+[`𝒫`](@ref).
 """
 ℐ(rank::Integer) = IdTensor(rank)()
 
@@ -485,9 +488,11 @@ tensors return the stored entry.
 If `term` is a scalar, sample `term` at the absolute `positions`, one per axis: coordinates `(frame, offset)`, see
 [`Coord`](@ref), offsets from the origin, `u[1//2]` being `u[(:, 1//2)]`, or the collapsed positions `↓`, `↑` and
 `:`, see [`Collapsed`](@ref), e.g. `g[↓, 1//2]`. The sample is lowered at
-once: `term` is expanded in component form in as many dimensions as there are positions, see [`components`](@ref), and
-its calls with their [`lower_rule`](@ref), into samples of fields, e.g. `divg(grad(u))[1//2, 1//2]` is a stencil of
-samples `u[-1//2, 1//2]`. Literals and uniform tensors are not sampled, and a coordinate is the
+once: `term` is expanded in component form with the index spaces of the positions, see [`components`](@ref), and its
+calls with their [`lower_rule`](@ref), into samples of fields, e.g. `divg(grad(u))[1//2, 1//2]` is a stencil of
+samples `u[-1//2, 1//2]`. Tensors of the domain have an index along every axis, and derivatives run along the axes
+where the positions vary, so that `divg(grad(h))[1//2, 1//2, ↓]` is the 2D Laplacian of a field of the bottom wall;
+derivatives along a collapsed axis throw, and the domain at a wall is read with [`trace`](@ref). Literals and uniform tensors are not sampled, and a coordinate is the
 coordinate of the origin of the frame plus the offset, e.g. `ξ¹[0, :] + 1//2`, or the offset itself in the frame
 of the lower wall. The sample is a constant, a sample of a leaf, or an expression wrapped with the head `At`, which
 records the positions it is sampled at, see [`indices`](@ref), as do the samples taken by the rules inside it, see

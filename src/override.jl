@@ -608,7 +608,9 @@ boundary_rule(::Replace, u, (v,), match) = v
 Imposes the constraint `Σₖ aₖ ∂ₙᵏ u = g` on the wall, with the outward normal derivatives `∂ₙ` and the coefficients
 `(a₀, coeffs...)`, at most `npoints + 1` of them. The sample is extrapolated with [`Extrapolate`](@ref) from `npoints`
 samples inside the domain, starting at the mirror image of the sample through the wall, or at the next sample for a
-sample on the wall.
+sample on the wall. The data and the coefficients are fields of the wall: their derivatives run along the wall, e.g.
+`WallValue(grad(φ))` is a tangent vector, and data of the domain at the wall, e.g. with normal derivatives, are
+written with [`trace`](@ref).
 """
 struct WallData <: BoundaryRule
     npoints::Int

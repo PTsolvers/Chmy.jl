@@ -60,7 +60,8 @@ Chmy.checkranks(::Unexpanded, ::Tuple{Vararg{DTerm}}) = nothing
         # projections are constant along their axis, so their normal derivative vanishes, and not along the other axes
         @test s[1](Project(↓, 1)(f))[(:, 0), (:, 1 // 2)] ==ᵤ Literal(0)
         @test s[2](Project(↓, 1)(f))[(:, 0), (:, 1 // 2)] ==ᵤ f[↓, (:, 1)] - f[↓, (:, 0)]
-        @test s[1](f)[↓, (:, 1 // 2)] ==ᵤ Literal(0)
+        # a field sampled at a collapsed position has no derivative along the collapsed axis
+        @test_throws ArgumentError s[1](f)[↓, (:, 1 // 2)]
         @test s[2](f)[↓, (:, 1 // 2)] ==ᵤ f[↓, (:, 1)] - f[↓, (:, 0)]
         # lowering at a collapsed position evaluates the expression there
         @test (sin(f) * s[1](g))[(:, 0), :] ==ᵤ sin(f[(:, 0), :]) * (g[(:, 1 // 2), :] - g[(:, -1 // 2), :])

@@ -48,7 +48,8 @@ end
     Interpolate(order, nodes)
 
 The `order`-th derivative at the evaluation point of the polynomial interpolating the argument at `nodes`, the offsets
-from the evaluation point in grid units, e.g. `Interpolate(2, (-1, 0, 1))`.
+from the evaluation point in grid units, e.g. `Interpolate(2, (-1, 0, 1))`. At a collapsed position, see
+[`Collapsed`](@ref), the value is the argument there, and derivatives throw.
 """
 struct Interpolate <: Operator
     order::Int
@@ -87,6 +88,14 @@ function lower_rule(d::Interpolate, f::DTerm, i::Position)
         return sum(pairs; init = ZERO)
     end
     return sum((w * f[i + x] for (x, w) in stencil if !iszero(w)); init = ZERO)
+end
+
+# along a collapsed axis the argument is the value on the wall, or independent of the axis: it is interpolated as it
+# is, and has no derivatives, e.g. a field of a wall across the wall
+lower_rule(d::Interpolate, f::DTerm, i::Collapsed) = iszero(d.order) ? f[i] : collapsed_derivative_error(i)
+
+@noinline function collapsed_derivative_error(i)
+    throw(ArgumentError(LazyString("derivatives along a collapsed axis are not defined, got the position `", i, "`; take the derivatives of the domain at a wall inside `trace`")))
 end
 
 """

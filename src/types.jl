@@ -193,7 +193,7 @@ struct TangentProjector <: Operator end
 
 # the index spaces of the tensors sampled at some positions: the axes of the domain `ambient`, and the axes `intrinsic`
 # along which the positions vary; they differ where the positions collapse axes, e.g. `(1, 2, 3)` and
-# `(1, 2)` on a bottom wall in 3D; fields, wall vectors and `𝒪` have ambient indices, derivatives and `ℐ` intrinsic
+# `(1, 2)` on a bottom wall in 3D; fields, wall vectors, `ℐ` and `𝒪` have ambient indices, derivatives intrinsic
 # ones, and `𝒫` one of each
 struct Space
     ambient::Tuple{Vararg{Int}}
