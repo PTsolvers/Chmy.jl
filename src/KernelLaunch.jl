@@ -166,6 +166,20 @@ function with_no_task_sync!(fn::F, backend::Backend, args::T) where {F,T}
     return
 end
 
+# wait for all workers before rethrowing the first exception, so that no completion is left for the next launch
+function wait_all(workers)
+    err = nothing
+    for worker in workers
+        try
+            wait(worker)
+        catch e
+            err = something(err, e)
+        end
+    end
+    isnothing(err) || throw(err)
+    return
+end
+
 @inline function launch_with_bc(arch, grid, launcher, offset, kernel, bc, args...)
     backend   = Architectures.get_backend(arch)
     groupsize = StaticSize(heuristic_groupsize(backend, Val(ndims(launcher))))
@@ -191,8 +205,7 @@ end
                         KernelAbstractions.synchronize(backend)
                     end
                 end
-                wait(launcher.workers[D][1])
-                wait(launcher.workers[D][2])
+                wait_all(launcher.workers[D])
             end
         end
     end

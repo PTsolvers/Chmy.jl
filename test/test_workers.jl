@@ -35,5 +35,24 @@ include("common.jl")
             close(worker)
             @test_throws ErrorException wait(worker)
         end
+        @testset "error in work" begin
+            a = 0
+            worker = Worker()
+            put!(() -> error("work failed"), worker)
+            @test_throws CapturedException wait(worker)
+            # the worker keeps running
+            put!(worker) do
+                a += 1
+            end
+            wait(worker)
+            close(worker)
+            @test a == 1
+        end
+        @testset "error in setup" begin
+            # (the failed task is also reported on stderr: "UNHANDLED TASK ERROR: setup failed")
+            worker = Worker(; setup=() -> error("setup failed"))
+            @test_throws TaskFailedException put!(() -> nothing, worker)
+            @test !isopen(worker)
+        end
     end
 end

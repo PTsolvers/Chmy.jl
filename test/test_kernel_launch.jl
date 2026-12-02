@@ -110,6 +110,16 @@ for backend in TEST_BACKENDS, T in TEST_TYPES
             end
         end
 
+        @testset "errors of the boundary work reach the caller" begin
+            launcher = Launcher(arch, grid; outer_width=(1, 1))
+            Cn       = Field(backend, grid, Center())
+            no_bc    = ntuple(_ -> (:no_bc, :no_bc), 2) # no `bc!` method: the boundary work throws
+            @test_throws CapturedException launcher(arch, grid, diffusion_step! => (Cn, C, Δt, grid); bc=no_bc)
+            # the workers keep running
+            launcher(arch, grid, diffusion_step! => (Cn, C, Δt, grid); bc=batch(grid, Cn => Neumann()))
+            @test all(isfinite, Array(interior(Cn)))
+        end
+
         @testset "overlapped launch matches plain launch" begin
             for (dims, outer_width) in (((32,), (4,)), ((32, 16), (4, 2)), ((16, 12, 8), (4, 2, 2)))
                 N  = length(dims)
