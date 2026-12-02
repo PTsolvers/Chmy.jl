@@ -67,7 +67,7 @@ end
             avg(τ[1, 2][(:, 1), (:, 0)], τ[1, 2][(:, 0), (:, 0)])
         )
         # only the indices along the axes of the grid place a component on it
-        X = field(:X, (Components(:x, 3),))
+        @vectors X::Components(:x, 3)
         @test interpolate(X, Grids.MAC)[3][(:, 0), (:, 1 // 2)] == avg(X[3][(:, 1 // 2), (:, 1 // 2)], X[3][(:, -1 // 2), (:, 1 // 2)])
     end
 

@@ -199,7 +199,7 @@ end
 
     @testset "laplace-beltrami on a sphere" begin
         @scalars f
-        X = field(:X, (Components(:x, 3),))
+        @vectors X::Components(:x, 3)
         # the embedding is stored at the nodes and the unknown at the cell centres
         J = grad(interpolate(X, 𝓅))
         g = J ⋅ J'

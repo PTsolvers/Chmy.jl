@@ -49,7 +49,7 @@ export IndexSpace, 𝒯, 𝒟, 𝒜, Axes, Components, SpaceMismatch
 include("spaces.jl")
 
 export Term, Operator, slots, rule, value, tensorrank, ComponentError
-export field, pack, ξ¹, ξ², ξ³
+export pack, ξ¹, ξ², ξ³
 include("terms.jl")
 
 export Fun, ℐ, 𝒪, 𝒫, 𝐧

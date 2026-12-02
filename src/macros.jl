@@ -17,14 +17,18 @@ end
 
 """
     @vectors u v ...
+    @vectors u::space ...
 
 Declare named, rank-one [`Term`](@ref) fields in the caller's scope and return
 them as a tuple in declaration order, including for a single name.
+The slot is in the ambient space [`𝒜`](@ref) unless an [`IndexSpace`](@ref) is
+given with `name::space`.
 Fields are spatially varying unless marked with [`@uniform`](@ref).
 
 ```julia
 fields = @vectors u v # returns (u, v)
 @uniform @vectors u v
+@vectors q::𝒯 X::Components(:x, 3)
 ```
 """
 macro vectors(args...)
@@ -33,11 +37,14 @@ end
 
 """
     @tensors R x y ...
+    @tensors R x::space y::(space1, space2, ...) ...
 
 Declare named [`Term`](@ref) tensors of rank `R` in the caller's scope and return
 them as a tuple in declaration order, including for a single name.
 The rank must be a nonnegative integer literal.
 
+The slots are in the ambient space [`𝒜`](@ref) unless given with `name::space`:
+one [`IndexSpace`](@ref) for every slot, or a tuple with one space per slot.
 Plain names create generic tensors. Qualifiers such as [`@sym`](@ref),
 [`@diag`](@ref), and [`@alt`](@ref) select specialized tensor kinds.
 Tensors are spatially varying unless marked with [`@uniform`](@ref).
@@ -45,6 +52,7 @@ Tensors are spatially varying unless marked with [`@uniform`](@ref).
 ```julia
 tensors = @tensors 2 A @sym(B, C) @diag(D) # returns (A, B, C, D)
 @uniform @tensors 2 @sym(U)
+@tensors 2 @uniform(g::(𝒯, 𝒯)) T::𝒜 J::(𝒯, 𝒜)
 ```
 """
 macro tensors(args...)
@@ -135,7 +143,7 @@ end
 
 struct Declaration
     name::Symbol
-    rank::Int
+    spaces::Any
     kind::Symbol
     uniform::Bool
 end
@@ -148,6 +156,7 @@ const KIND_MACROS = Dict(
 )
 
 const FIELD_REF = GlobalRef(@__MODULE__, :field)
+const SLOTSPACES_REF = GlobalRef(@__MODULE__, :slotspaces)
 
 macro_args(expr::Expr) = expr.args[3:end]
 
@@ -158,23 +167,34 @@ function parse_rank(rank)
     return Int(rank)
 end
 
+# the spaces of the slots of a declared tensor: one space for every slot, or one space per slot
+slotspaces(rank, space::IndexSpace) = ntuple(_ -> space, rank)
+function slotspaces(rank, spaces::Tuple{Vararg{IndexSpace}})
+    length(spaces) == rank || throw(ArgumentError(LazyString("a tensor of rank ", rank, " requires as many index spaces, got ", spaces)))
+    return spaces
+end
+
+target_error(arg) = declaration_error("declaration targets must be names, or names with index spaces like `x::𝒯`, got `$arg`.")
+
+# a declared name, with ambient slots, or with the index spaces given after `::`, evaluated in the scope of the caller
+declaration(name::Symbol, rank, kind, uniform) = Declaration(name, slotspaces(rank, 𝒜), kind, uniform)
+function declaration(arg::Expr, rank, kind, uniform)
+    (Meta.isexpr(arg, :(::), 2) && arg.args[1] isa Symbol) || target_error(arg)
+    name, space = arg.args
+    rank == 0 && declaration_error("a scalar has no slots, so `$name` cannot be given the index space `$space`.")
+    return Declaration(name, Expr(:call, SLOTSPACES_REF, rank, esc(space)), kind, uniform)
+end
+declaration(arg, rank, kind, uniform) = target_error(arg)
+
 function parse_annotation(expr, rank, uniform)
     args = macro_args(expr)
     macro_name = expr.args[1]
     isempty(args) && declaration_error("`$macro_name(...)` requires at least one name.")
     kind = KIND_MACROS[macro_name]
-    return map(args) do arg
-        arg isa Symbol || declaration_error("`$macro_name(...)` requires a single name, got `$arg`.")
-        Declaration(arg, rank, kind, uniform)
-    end
+    return map(arg -> declaration(arg, rank, kind, uniform), args)
 end
 
 function parse_declaration_item!(decls, arg, rank, allow_kinds, uniform)
-    if arg isa Symbol
-        push!(decls, Declaration(arg, rank, :none, uniform))
-        return
-    end
-
     # `@uniform(...)` only changes the flag for the wrapped declarations
     if Meta.isexpr(arg, :macrocall) && arg.args[1] === Symbol("@uniform")
         uniform = true
@@ -192,7 +212,8 @@ function parse_declaration_item!(decls, arg, rank, allow_kinds, uniform)
         return
     end
 
-    declaration_error("declaration targets must be bare symbols, got `$arg`.")
+    push!(decls, declaration(arg, rank, :none, uniform))
+    return
 end
 
 function parse_declarations(args, rank, allow_kinds, uniform)
@@ -206,7 +227,7 @@ end
 # the declared field, see `field`
 function constructor_expr(decl::Declaration)
     keywords = Expr(:parameters, Expr(:kw, :symmetry, QuoteNode(decl.kind)), Expr(:kw, :uniform, decl.uniform))
-    return Expr(:call, FIELD_REF, keywords, QuoteNode(decl.name), decl.rank)
+    return Expr(:call, FIELD_REF, keywords, QuoteNode(decl.name), decl.spaces)
 end
 
 function emit_declarations(decls)

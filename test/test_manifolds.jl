@@ -131,8 +131,7 @@ using Chmy
         @test tr(ℐ(2))[c...] == Scalar(2)
         # the components of an embedding are in a space of their own
         ℰ = Components(:x, 3)
-        Y = field(:Y, (ℰ,))
-        w = field(:w, (ℰ,))
+        @vectors Y::ℰ w::ℰ
         JY = grad(Y)
         @test JY.slots == (𝒯, ℰ)
         @test (JY ⋅ JY').slots == (𝒯, 𝒯)

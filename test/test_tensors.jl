@@ -16,9 +16,11 @@ using Chmy
         # terms compare by content
         @test (@inferred u ⋅ v) === u ⋅ v
         @test u ⋅ v !== v ⋅ u
-        # integers take a component, a scalar term, and positions sample a scalar
-        @test (@inferred A[1, 2]) isa Term
+        # integers take a component of a tensor, a scalar term, and positions sample a scalar
+        @test (@inferred Union{Scalar, Term} A[1, 2]) isa Term
         @test (@inferred a[o...]) isa Scalar
+        # a scalar has no components, so integers are offsets for it
+        @test (@inferred Union{Scalar, Term} a[0, 1]) == a[(:, 0), (:, 1)]
         @test_throws ArgumentError A[1]
         @test_throws ArgumentError u[o...]
         # a component must be in the space of its slot at the sample
@@ -35,10 +37,6 @@ using Chmy
         # uniform fields are the same at every position
         @uniform @scalars α
         @test α[o...] == α[]
-        # the slots of a field are ambient, or given
-        @test field(:q, (𝒯,)).slots == (𝒯,)
-        @test_throws ArgumentError field(:S, (𝒯, 𝒜); symmetry = :sym)
-        @test_throws ArgumentError field(:S, 2; symmetry = :hermitian)
     end
 
     @testset "arithmetic" begin
@@ -103,13 +101,12 @@ using Chmy
         # the axes of a space are in increasing order
         @test_throws ArgumentError Axes((2, 1, 3))
         # a tensor contracted with its inverse is the identity of its own space
-        g = field(:g, (𝒯, 𝒯))
+        @tensors 2 g::𝒯 J::(𝒯, 𝒜)
         @test inv(g) ⋅ g === ℐ(𝒯)
         @test g ⋅ inv(g) === ℐ(𝒯)
         @test inv(A) ⋅ A === ℐ(𝒜)
         @test tr(inv(g) ⋅ g)[wall...] == Scalar(2)
         # unless its slots are in different spaces
-        J = field(:J, (𝒯, 𝒜))
         @test inv(J) ⋅ J !== ℐ(𝒜)
         # the zero tensor belongs to every space
         @test (grad(a) + 𝒪(1))[1][wall...] == grad(a)[1][wall...]
@@ -129,7 +126,7 @@ using Chmy
         @test ((2 * ℐ(𝒯)) ⋅ grad(a))[1][wall...] == 2 * grad(a)[1][wall...]
         # other spaces never match
         ℰ = Components(:x, 3)
-        w = field(:w, (ℰ,))
+        @vectors w::ℰ
         @test_throws SpaceMismatch u + w
         @test_throws SpaceMismatch u ⋅ w
         @test_throws SpaceMismatch ℐ(ℰ, 𝒜)

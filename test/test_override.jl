@@ -275,14 +275,16 @@ end
         @test_throws ArgumentError override(σ, (LeftWall, 𝐧) => WallValue(g))
         @test_throws ArgumentError override(σ, (LeftWall, (𝐧, 𝐭)) => WallValue(σ))
         # the conormal selects components along the axes of the grid
-        @test_throws ArgumentError override(field(:w, (Components(:x, 3),)), 𝐧 => 0)
+        @vectors w::Components(:x, 3)
+        @test_throws ArgumentError override(w, 𝐧 => 0)
         # every part of a predicate is given once: walls are combined with `|`
         @test_throws ArgumentError override(V, (LeftWall, RightWall) => 0)
         @test_throws ArgumentError override(V, (Ghost, Boundary) => 0)
         @test_throws ArgumentError override(σ, (Boundary, 𝐧, 𝐭) => 0)
         @test override(V, (LeftWall | RightWall, Boundary) => 0)[1][(↑, 0), (:, 0)] == Scalar(0)
         # tensor data are in a space of the kind of the free slot
-        @test_throws SpaceMismatch override(V, Boundary => WallValue(field(:w, (Components(:x, 2),))))
+        @vectors w₂::Components(:x, 2)
+        @test_throws SpaceMismatch override(V, Boundary => WallValue(w₂))
     end
 end
 
@@ -353,7 +355,7 @@ end
         ḡ = override(hv, (BackWall, Boundary) => trace(trace(grad(u))))
         @test ḡ[1][↓, (↓, 0), z] == u[(↓, 1 // 2), (↓, 0), z] - u[(↓, -1 // 2), (↓, 0), z]
         # a normal pattern on the edge of a tangent vector of the wall
-        q = field(:q, (𝒯,))
+        @vectors q::𝒯
         @test override(q, (AnyWall, 𝐧) => WallValue(c))[2][↓, (↓, 0), z] == -c[↓, ↓, z]
         # the normal and the tangential pattern cover every component of an ambient vector of the wall
         h̄ = override(hv, (BackWall, Boundary, 𝐧) => 0, (BackWall, Boundary, 𝐭) => 1)

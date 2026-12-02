@@ -34,13 +34,13 @@ function rule end
     Term
 
 A tensor expression: an [`Operator`](@ref) applied to terms, with the index space of every slot in `slots`. Terms are
-built from fields, see [`@scalars`](@ref), [`@vectors`](@ref), [`@tensors`](@ref) and [`field`](@ref), with the tensor
-algebra and the calculus operators, and compare by content with `==`.
+built from fields, see [`@scalars`](@ref), [`@vectors`](@ref) and [`@tensors`](@ref), with the tensor algebra and the
+calculus operators, and compare by content with `==`.
 
-Indexing with integers takes a component, a scalar term, e.g. `σ[1, 2]`. Indexing a scalar term with positions
-samples it, which gives a [`Scalar`](@ref) of samples, e.g. `divg(grad(f))[(↓, 1//2), 0]`: a position is a tuple
-`(frame, offset)` or an offset from the grid point of the kernel, see [`Coord`](@ref), or a wall `↓`, `↑` or `:`, see
-[`Collapsed`](@ref). Integers alone are components, so a scalar is sampled at integer offsets with `(:, 0)`.
+Indexing a tensor with integers takes a component, a scalar term, e.g. `σ[1, 2]`. Indexing a scalar term with
+positions samples it, which gives a [`Scalar`](@ref) of samples, e.g. `divg(grad(f))[(↓, 1//2), 0]`: a position is a
+tuple `(frame, offset)` or an offset from the grid point of the kernel, see [`Coord`](@ref), or a wall `↓`, `↑` or
+`:`, see [`Collapsed`](@ref). A scalar has no components, so integers are offsets for it, e.g. `u[0, 1]`.
 """
 struct Term
     head::Operator
@@ -138,11 +138,12 @@ end
 
 rule(c::Component, (t,)::Tuple{Term}, ::Tuple{}, x) = value(t, c.I, x)
 
-# integers are the indices of a component, and positions sample a scalar; without positions, a uniform term is
-# sampled as it is
+# integers are the indices of a component of a tensor, and the offsets of a sample of a scalar, which has no
+# components; positions sample a scalar, and without positions a uniform term is sampled as it is
 Base.getindex(t::Term) = sample(t, ())
-Base.getindex(t::Term, I::Vararg{Integer}) = Component(map(Int, I))(t)
+Base.getindex(t::Term, I::Vararg{Integer}) = tensorrank(t) == 0 ? sample(t, map(asposition, I)) : Component(map(Int, I))(t)
 Base.getindex(t::Term, positions::Vararg{PositionLike}) = sample(t, map(asposition, positions))
+# walls alone are positions, and not the locations of the arrays of a binding, see `binding.jl`
 Base.getindex(t::Term, elements::Vararg{Element}) = sample(t, map(asposition, elements))
 
 # fields
@@ -180,21 +181,12 @@ function rule(f::Field, ::Tuple{}, I, x)
     return sign * Scalar(Sample(f.name, J, f.uniform ? () : map(address, x)))
 end
 
-"""
-    field(name, rank = 0; symmetry = :none, uniform = false)
-    field(name, spaces; symmetry = :none, uniform = false)
-
-A named field, the leaf of terms: a tensor of the given `rank` with ambient slots, see [`𝒜`](@ref), or with the tuple
-of index spaces `spaces`, e.g. `field(:q, (𝒯,))` for a tangent vector and `field(:X, (Components(:x, 3),))` for an
-embedding. The `symmetry` of its components is `:none`, `:sym`, `:alt` or `:diag`, and a `uniform` field is the same
-at every position. See [`@scalars`](@ref), [`@vectors`](@ref) and [`@tensors`](@ref).
-"""
+# a named field with the index spaces `spaces` of its slots, the leaf of terms, declared with the macros
 function field(name::Symbol, spaces::Tuple{Vararg{IndexSpace}}; symmetry::Symbol = :none, uniform::Bool = false)
     haskey(SYMMETRIES, symmetry) || throw(ArgumentError(LazyString("the symmetry must be one of :none, :sym, :alt and :diag, got :", symmetry)))
     symmetry === :none || allequal(spaces) || throw(ArgumentError("the slots of a tensor with a symmetry must be in the same space"))
     return Term(Field(name, spaces, SYMMETRIES[symmetry], uniform), ())
 end
-field(name::Symbol, rank::Integer = 0; kwargs...) = field(name, ntuple(_ -> 𝒜, rank); kwargs...)
 
 # a reference coordinate, in grid steps from the lower wall
 struct Coordinate <: Operator
