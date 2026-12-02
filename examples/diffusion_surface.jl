@@ -12,10 +12,19 @@ function diffusion_surface(n; lx = 2π, ly = 2π, duration = 0.5)
     # normalized coordinates
     x = lx * ξ¹ / Project(↑, 1)(ξ¹)
     y = ly * ξ² / Project(↑, 2)(ξ²)
+    z = -3sin(x) * cos(y)
     # the mapping of the rectangle to the surface, and its induced metric
-    X = pack([x, y, -sin(x) * cos(y)])
+    X = pack([x, y, z])
     J = grad(X)
     g = J ⋅ J'
+    # detour: equations
+    # divg(grad(u))
+    # divg(inv(g)⋅gradₓᵢ(u))
+    # j = sqrt(det(inv(g))) # Jacobian determinant
+    # 1/j * divgₓᵢ(j * inv(g)⋅gradₓᵢ(u))
+    # ∂(ju)/∂t = divgₓᵢ((j * inv(g))⋅gradₓᵢ(u))
+    #   -                ----------
+    #   a                    K
     # precompute metric
     @scalars a
     @tensors 2 @sym(K)
