@@ -1,7 +1,7 @@
 """
     @scalars x y ...
 
-Declare named, rank-zero [`DTerm`](@ref) fields in the caller's scope and return
+Declare named, rank-zero [`Term`](@ref) fields in the caller's scope and return
 them as a tuple in declaration order. A single name returns a one-element tuple.
 Fields are spatially varying unless marked with [`@uniform`](@ref).
 
@@ -18,7 +18,7 @@ end
 """
     @vectors u v ...
 
-Declare named, rank-one [`DTerm`](@ref) fields in the caller's scope and return
+Declare named, rank-one [`Term`](@ref) fields in the caller's scope and return
 them as a tuple in declaration order, including for a single name.
 Fields are spatially varying unless marked with [`@uniform`](@ref).
 
@@ -34,7 +34,7 @@ end
 """
     @tensors R x y ...
 
-Declare named [`DTerm`](@ref) tensors of rank `R` in the caller's scope and return
+Declare named [`Term`](@ref) tensors of rank `R` in the caller's scope and return
 them as a tuple in declaration order, including for a single name.
 The rank must be a nonnegative integer literal.
 
@@ -72,12 +72,12 @@ end # returns (a, b, u, v)
 ```
 """
 macro uniform(args...)
-    if length(args) == 1 && args[1] isa Expr && args[1].head === :macrocall && args[1].args[1] in DECLARATION_MACROS
+    if length(args) == 1 && Meta.isexpr(args[1], :macrocall) && args[1].args[1] in DECLARATION_MACROS
         expr = args[1]
         return expand_declaration(expr.args[1], macro_args(expr); uniform = true)
     end
-    if length(args) == 1 && args[1] isa Expr && args[1].head === :block
-        return expand_uniform_block(args[1])
+    if length(args) == 1 && Meta.isexpr(args[1], :block)
+        return emit_declarations(parse_uniform_block!(Declaration[], args[1]))
     end
     declaration_error("`@uniform` must wrap a declaration macro like `@uniform @scalars x y` or appear inline as `@scalars @uniform(x, y)`.")
 end
@@ -142,21 +142,19 @@ end
 
 const DECLARATION_MACROS = (Symbol("@scalars"), Symbol("@vectors"), Symbol("@tensors"))
 const KIND_MACROS = Dict(
-    Symbol("@sym") => :Sym,
-    Symbol("@diag") => :Diag,
-    Symbol("@alt") => :Alt
+    Symbol("@sym") => :sym,
+    Symbol("@diag") => :diag,
+    Symbol("@alt") => :alt
 )
 
-const TENSOR_REF = GlobalRef(@__MODULE__, :Tensor)
+const FIELD_REF = GlobalRef(@__MODULE__, :field)
 
-is_macrocall(expr, name::Symbol) = expr isa Expr && expr.head === :macrocall && expr.args[1] === name
 macro_args(expr::Expr) = expr.args[3:end]
 
 declaration_error(message) = throw(ArgumentError(message))
 
 function parse_rank(rank)
-    rank isa Integer || declaration_error("`@tensors` rank must be a nonnegative integer literal, got `$rank`.")
-    rank >= 0 || declaration_error("`@tensors` rank must be a nonnegative integer literal, got `$rank`.")
+    (rank isa Integer && rank >= 0) || declaration_error("`@tensors` rank must be a nonnegative integer literal, got `$rank`.")
     return Int(rank)
 end
 
@@ -173,12 +171,12 @@ end
 
 function parse_declaration_item!(decls, arg, rank, allow_kinds, uniform)
     if arg isa Symbol
-        push!(decls, Declaration(arg, rank, :None, uniform))
+        push!(decls, Declaration(arg, rank, :none, uniform))
         return
     end
 
-    # `@uniform(...)` only changes the flag for the wrapped declarations.
-    if is_macrocall(arg, Symbol("@uniform"))
+    # `@uniform(...)` only changes the flag for the wrapped declarations
+    if Meta.isexpr(arg, :macrocall) && arg.args[1] === Symbol("@uniform")
         uniform = true
         inner_args = macro_args(arg)
         isempty(inner_args) && declaration_error("`@uniform(...)` requires at least one name.")
@@ -188,7 +186,7 @@ function parse_declaration_item!(decls, arg, rank, allow_kinds, uniform)
         return
     end
 
-    if arg isa Expr && arg.head === :macrocall && haskey(KIND_MACROS, arg.args[1])
+    if Meta.isexpr(arg, :macrocall) && haskey(KIND_MACROS, arg.args[1])
         allow_kinds || declaration_error("tensor kind qualifiers like `$(arg.args[1])(...)` are only valid inside `@tensors`.")
         append!(decls, parse_annotation(arg, rank, uniform))
         return
@@ -205,24 +203,19 @@ function parse_declarations(args, rank, allow_kinds, uniform)
     return decls
 end
 
-kind_ref(kind::Symbol) = GlobalRef(Kind, kind)
-
+# the declared field, see `field`
 function constructor_expr(decl::Declaration)
-    kind = Expr(:call, kind_ref(decl.kind))
-    return Expr(:call, TENSOR_REF, decl.rank, QuoteNode(decl.name), kind, decl.uniform)
+    keywords = Expr(:parameters, Expr(:kw, :symmetry, QuoteNode(decl.kind)), Expr(:kw, :uniform, decl.uniform))
+    return Expr(:call, FIELD_REF, keywords, QuoteNode(decl.name), decl.rank)
 end
 
 function emit_declarations(decls)
     body = Expr(:block)
     result = Expr(:tuple)
-    # Emit plain assignments so the declared names bind in caller scope.
+    # plain assignments, so that the declared names bind in the scope of the caller
     for decl in decls
-        if decl isa LineNumberNode
-            push!(body.args, decl)
-        else
-            push!(body.args, Expr(:(=), esc(decl.name), constructor_expr(decl)))
-            push!(result.args, esc(decl.name))
-        end
+        push!(body.args, Expr(:(=), esc(decl.name), constructor_expr(decl)))
+        push!(result.args, esc(decl.name))
     end
     push!(body.args, result)
     return body
@@ -249,21 +242,13 @@ function parse_declaration(macro_name, args; uniform = false)
     declaration_error("Unsupported declaration macro `$macro_name`.")
 end
 
-function expand_uniform_block(expr)
-    decls = Union{Declaration, LineNumberNode}[]
-    parse_uniform_block!(decls, expr)
-    return emit_declarations(decls)
-end
-
 function parse_uniform_block!(decls, expr)
-    expr isa Expr && expr.head === :block || declaration_error("`@uniform` blocks must contain only declaration macros.")
-    # Preserve line nodes so error locations still point back to user code.
     for item in expr.args
         if item isa LineNumberNode
-            push!(decls, item)
-        elseif item isa Expr && item.head === :macrocall && item.args[1] in DECLARATION_MACROS
+            continue
+        elseif Meta.isexpr(item, :macrocall) && item.args[1] in DECLARATION_MACROS
             append!(decls, parse_declaration(item.args[1], macro_args(item); uniform = true))
-        elseif item isa Expr && item.head === :block
+        elseif Meta.isexpr(item, :block)
             parse_uniform_block!(decls, item)
         else
             declaration_error("`@uniform begin ... end` may only contain declaration macros.")

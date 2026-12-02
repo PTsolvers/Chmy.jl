@@ -1,49 +1,48 @@
-# the key binding the samples of a scalar field at the `locations` to data, e.g. `u[𝓈, 𝓈]` for all samples at
-# half-integer offsets, or `g[↓, 𝓈]` for the samples on the lower wall of the first axis
-struct Located
-    term::DTerm
+# the data read by the samples of a scalar, and the bindings of data to them
+
+# the key of the data read by a sample: the field, the component, and the locations of the sample, e.g. `u[𝓈, 𝓈]`
+# for all samples at half-integer offsets, `g[↓, 𝓈]` for the samples on the lower wall of the first axis, and `a`
+# for a uniform field
+struct Key
+    name::Symbol
+    comp::Tuple{Vararg{Int}}
     locations::Tuple{Vararg{Location}}
-    function Located(term::DTerm, locations::Tuple{Vararg{Location}})
-        tensorrank(term) == 0 || throw(ArgumentError("only scalars can be located"))
-        return new(term, locations)
-    end
 end
 
-# keys compare by content, never with the symbolic `==` of DTerms
-Base.isequal(a::Located, b::Located) = isequal(a.term, b.term) && a.locations === b.locations
-Base.hash(l::Located, h::UInt) = hash(l.locations, hash(l.term, hash(:Located, h)))
+Key(h::Sample) = Key(h.name, h.comp, map(location, h.x))
 
-# a binding key, at least one location is a point or a segment, otherwise the sample is the key itself
-Base.getindex(term::DTerm, locs::Vararg{Location, N}) where {N} = Located(term, locs)
+# the name and the stored component of a scalar field, or of a component of a field
+fieldof(t::Term) = fieldof(t.head, t)
+fieldof(f::Field, t::Term) = componentof(f, (), t)
+fieldof(c::Component, t::Term) = componentof(only(t.args).head, c.I, t)
+fieldof(::Operator, t::Term) = unbound(t)
 
-# the key of the sample of `term` at `positions`: samples at collapsed positions only are their own keys
-bindkey(term::DTerm, positions) = Located(term, map(location, positions))
-bindkey(term::DTerm, positions::Tuple{Vararg{Collapsed}}) = makeinds_unchecked(term, positions)
+function componentof(f::Field, I, t)
+    length(I) == length(f.slots) || unbound(t)
+    return (f.name, last(canonical(f.symmetry, I)))
+end
+componentof(::Operator, I, t) = unbound(t)
+
+unbound(t) = throw(ArgumentError(LazyString("only scalar fields and components of fields are bound to data, got ", t)))
+
+# a scalar field, or a component of a field, indexed with locations is the key of its data there
+Base.getindex(t::Term, locations::Vararg{Location}) = Key(fieldof(t)..., locations)
+
+# the keys of bindings are given as keys, as samples at walls only, e.g. `g[↓, :]`, or as uniform fields
+askey(k::Key) = k
+askey(t::Term) = Key(fieldof(t)..., ())
+askey(s::Scalar) = samplekey(s.head, s)
+samplekey(h::Sample, s) = Key(h)
+samplekey(::ScalarHead, s) = throw(ArgumentError(LazyString("only samples are bound to data, got ", s)))
 
 """
-    bindings(term)
+    bindings(scalar)
 
-Returns the tuple of keys of the data that `term` reads, in the order of their first appearance: the
-locations of the sampled fields, e.g. `u[𝓈, 𝓈]` for `u[1//2, (↓, 3//2)]`, samples at collapsed positions only, e.g.
-`g[↓, :]`, and uniform terms. Coordinates are not bound.
+The tuple of the keys of the data that `scalar` reads, in the order of their first appearance: the fields at the
+locations of their samples, e.g. `u[𝓈, 𝓈]` for `u[1//2, (↓, 3//2)]` and `g[↓, 𝓈]` for a sample on a wall, and the
+uniform fields. Coordinates are not bound. See [`Binding`](@ref).
 """
-function bindings(term::DTerm)
-    keys = Union{DTerm, Located}[]
-    foreach_read(t -> push!(keys, isinds(t) ? bindkey(argument(t), indices(t)) : t), term)
-    return Tuple(unique(keys))
-end
-
-# calls `f` on every term that `term` reads: the samples, except samples of coordinates, and the unsampled tensors
-function foreach_read(f, term::DTerm)
-    @match term begin
-        DExpr(Inds(_), (arg,)) => iscoordinate(arg) || f(term)
-        Tensor(_, _, _, _) || DExpr(Comp(_), _) => f(term)
-        DExpr(_, args) => foreach(t -> foreach_read(f, t), args)
-        AddMul(_, _, dict) => foreach(t -> foreach_read(f, t), Iterators.flatten((dict.keys, dict.vals)))
-        _ => nothing
-    end
-    return
-end
+bindings(s::Scalar) = Tuple(unique!(map(Key, samples(s))))
 
 struct Binding{K, D}
     keys::K
@@ -53,17 +52,20 @@ end
 """
     Binding(pairs...)
 
-Create an immutable dictionary binding Chmy expressions to data.
+An immutable dictionary binding the fields read by a [`Scalar`](@ref) to data, see [`bindings`](@ref). A key is a
+scalar field, or a component of a field, at locations, e.g. `u[𝓈, 𝓈] => U` and `σ[1, 2][𝓅, 𝓅] => S`, with the elements
+of the axes where the data do not vary, e.g. `g[↓, 𝓈] => G` for an array along the left wall; a uniform field is its
+own key, e.g. `a => 1.0`.
 """
-Binding(kvs::Vararg{Pair, N}) where {N} = Binding(zip(kvs...)...)
+Binding(kvs::Vararg{Pair, N}) where {N} = Binding(map(kv -> askey(first(kv)), kvs), map(last, kvs))
 Binding() = Binding((), ())
 
 """
     findkey(binding, key)
 
-Returns the index of the key in the binding, or nothing if the key is not in the binding.
+The index of the key in the binding, or `nothing` if the key is not in the binding.
 """
-findkey(b::Binding, key) = findfirst(Base.Fix1(isequal, key), b.keys)
+findkey(b::Binding, key) = findfirst(==(askey(key)), b.keys)
 
 """
     getindex(b::Binding, key)
@@ -101,42 +103,24 @@ Return the tuple of values stored in `b`.
 Base.values(b::Binding) = b.data
 
 """
-    pairstuple(b::Binding)
+    pairstuple(binding)
 
-Return the contents of `b` as a tuple of `key => value` pairs.
+Return the contents of the binding as a tuple of `key => value` pairs.
 """
-pairstuple(b::Binding) = (pairs(b)...,)
+pairstuple(b::Binding) = map(Pair, b.keys, b.data)
 
 """
-    push(b::Binding, pairs...)
+    push(binding, pairs...)
 
-Return a new binding with the given pairs inserted.
-
-If a key is already present, its value is replaced.
+Return a new binding with the given pairs inserted. If a key is already present, its value is replaced.
 """
 function push(b::Binding, kv::Pair)
-    if !haskey(b, kv.first)
-        keys = (b.keys..., kv.first)
-        data = (b.data..., kv.second)
-        return Binding(keys, data)
-    else
-        idx = findkey(b, kv.first)::Int
-        data = ntuple(i -> i == idx ? kv.second : b.data[i], Val(length(b.data)))
-        return Binding(b.keys, data)
-    end
+    key = askey(first(kv))
+    idx = findkey(b, key)
+    isnothing(idx) && return Binding((b.keys..., key), (b.data..., last(kv)))
+    return Binding(b.keys, Base.setindex(b.data, last(kv), idx))
 end
-function push(b::Binding, kvs::Vararg{Pair, N}) where {N}
-    return push(push(b, first(kvs)), Base.tail(kvs)...)
-end
+push(b::Binding, kvs::Vararg{Pair, N}) where {N} = push(push(b, first(kvs)), Base.tail(kvs)...)
 
-"""
-    binding_types(b::Binding)
-
-Return a binding with the same keys as `bnd`, replacing each value by its
-concrete type.
-
-Can be used to inspect Julia expressions generated from the Chmy expression.
-"""
-function binding_types(b::Binding)
-    return Binding(b.keys, ntuple(i -> typeof(b.data[i]), Val(length(b.data))))
-end
+# the binding with every value replaced by its type, which is all that the generated code depends on
+binding_types(b::Binding) = Binding(b.keys, map(typeof, b.data))

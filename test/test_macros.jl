@@ -1,52 +1,35 @@
 using Test
 using Chmy
-using Chmy: Tensor, Kind
 
 @testset "macros" begin
     scalars = @scalars a b @uniform(c)
-    @test isequal(scalars, (a, b, c))
-    @test isequal(
-        scalars, (
-            Tensor(0, :a, Kind.None(), false),
-            Tensor(0, :b, Kind.None(), false),
-            Tensor(0, :c, Kind.None(), true),
-        )
-    )
+    @test scalars == (a, b, c)
+    @test scalars == (field(:a), field(:b), field(:c; uniform = true))
 
     u, v = @vectors p q
-    @test isequal((u, v), (p, q))
-    @test isequal(
-        (p, q), (
-            Tensor(1, :p, Kind.None(), false),
-            Tensor(1, :q, Kind.None(), false),
-        )
-    )
+    @test (u, v) == (p, q)
+    @test (p, q) == (field(:p, 1), field(:q, 1))
 
     tensors = @tensors 2 A @sym(S, R) @diag(D) @alt(K)
-    @test isequal(tensors, (A, S, R, D, K))
-    @test isequal(
-        tensors, (
-            Tensor(2, :A, Kind.None(), false),
-            Tensor(2, :S, Kind.Sym(), false),
-            Tensor(2, :R, Kind.Sym(), false),
-            Tensor(2, :D, Kind.Diag(), false),
-            Tensor(2, :K, Kind.Alt(), false),
-        )
+    @test tensors == (A, S, R, D, K)
+    @test tensors == (
+        field(:A, 2),
+        field(:S, 2; symmetry = :sym),
+        field(:R, 2; symmetry = :sym),
+        field(:D, 2; symmetry = :diag),
+        field(:K, 2; symmetry = :alt),
     )
 
-    @test isequal((@uniform @vectors w), (Tensor(1, :w, Kind.None(), true),))
+    @test (@uniform @vectors w) == (field(:w, 1; uniform = true),)
     uniforms = @uniform begin
         @scalars x
         @tensors 2 @sym(T)
     end
-    @test isequal(uniforms, (x, T))
-    @test isequal(
-        uniforms, (
-            Tensor(0, :x, Kind.None(), true),
-            Tensor(2, :T, Kind.Sym(), true),
-        )
-    )
+    @test uniforms == (x, T)
+    @test uniforms == (field(:x; uniform = true), field(:T, 2; symmetry = :sym, uniform = true))
+    @test (@tensors 2 B @uniform(@diag(E))) == (field(:B, 2), field(:E, 2; symmetry = :diag, uniform = true))
 
     @test_throws ArgumentError @macroexpand @tensors R A
     @test_throws ArgumentError @macroexpand @scalars @sym(a)
+    @test_throws ArgumentError @macroexpand @sym a
 end
