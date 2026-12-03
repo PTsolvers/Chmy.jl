@@ -15,28 +15,39 @@ Constructs a new `Worker` object.
 ## Arguments
 - `setup`: A function to be executed before the worker starts processing tasks. (optional)
 - `teardown`: A function to be executed after the worker finishes processing tasks. (optional)
+
+An exception thrown by a work unit is rethrown by the next `wait` on the worker, which keeps running.
 """
 mutable struct Worker{T}
     src::Channel{T}
     out::Base.Event
     task::Task
+    # exception thrown by the last work unit, rethrown by `wait`
+    err::Base.RefValue{Union{Nothing,CapturedException}}
 
     function Worker{T}(; setup=nothing, teardown=nothing) where {T}
         src = Channel{T}()
         out = Base.Event(true)
+        err = Ref{Union{Nothing,CapturedException}}(nothing)
         task = Threads.@spawn begin
             isnothing(setup) || invokelatest(setup)
             try
                 for work in src
-                    invokelatest(work)
+                    try
+                        invokelatest(work)
+                    catch e
+                        err[] = CapturedException(e, catch_backtrace())
+                    end
                     notify(out)
                 end
             finally
                 isnothing(teardown) || invokelatest(teardown)
             end
         end
+        # if the task ends (e.g. `setup` throws), `put!` throws instead of waiting forever
+        bind(src, task)
         errormonitor(task)
-        return new{T}(src, out, task)
+        return new{T}(src, out, task, err)
     end
 end
 
@@ -60,6 +71,11 @@ function Base.wait(p::Worker)
         wait(p.out)
     else
         error("Worker is not running")
+    end
+    err = p.err[]
+    if !isnothing(err)
+        p.err[] = nothing
+        throw(err)
     end
     return
 end
